@@ -3,7 +3,7 @@
  *
  * HONESTY CONTRACT (user-mandated): a language is only ever labeled at the
  * support level it has actually earned. Levels:
- * - "verified"     — corpus-tested end to end (see LANGUAGE_TEST_CASES.md)
+ * - "verified"     — corpus-tested end to end (see server/lib/languages.test.ts)
  * - "partial"      — real templates/keywords exist, limited testing
  * - "experimental" — best-effort only (answers accepted verbatim, evaluated
  *                    with language-agnostic heuristics); may be wrong

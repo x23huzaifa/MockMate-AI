@@ -5,7 +5,7 @@
  * `feedbackStringsFor()` returns English with a logged note for anything
  * else — never a silently machine-"translated" string we did not write.
  * Exact counts: 4 dimensions × (1 strength + 1 improvement) + summary +
- * closing note per language; see LANGUAGE_SUPPORT.md.
+ * closing note per language; see server/lib/languages.ts.
  */
 import type { DimensionScores } from "./types.js";
 

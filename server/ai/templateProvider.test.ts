@@ -63,6 +63,32 @@ describe("template question provider", () => {
     ).toHaveLength(3);
   });
 
+  it("asks NO technical questions for a non-technical role, even with a programming CV (issue #1)", async () => {
+    // The reported bug: "Customer Support Executive" greeting with an
+    // OOP question, because the bank ranked by CV-skill overlap.
+    const qs = await provider.generateQuestions({
+      jobTitle: "Customer Support Executive",
+      requiredSkills: [],
+      cvSkills: ["javascript", "python", "c++", "html", "css", "github"],
+      count: 5,
+    });
+    expect(qs).toHaveLength(5);
+    expect(qs.filter((q) => q.category === "technical")).toHaveLength(0);
+    expect(qs.map((q) => q.text).join(" ")).not.toMatch(
+      /object-oriented|encapsulation|polymorphism/i
+    );
+  });
+
+  it("still asks technical questions for a developer role with the same CV", async () => {
+    const qs = await provider.generateQuestions({
+      jobTitle: "Frontend Developer",
+      requiredSkills: [],
+      cvSkills: ["javascript", "python", "c++", "html", "css", "github"],
+      count: 5,
+    });
+    expect(qs.filter((q) => q.category === "technical").length).toBeGreaterThan(0);
+  });
+
   it("uses no randomness: bank order alone never leaks through", async () => {
     // Different job titles seed different shuffles, but each is stable.
     const a = await provider.generateQuestions({
@@ -74,6 +100,92 @@ describe("template question provider", () => {
       jobTitle: "Data Analyst",
     });
     expect(a).toEqual(b);
+  });
+});
+
+describe("template question provider — Task 05 (M-B21) personalization", () => {
+  it("is still deterministic when a job description and CV profile are given", async () => {
+    const input = {
+      jobTitle: "Backend Developer",
+      requiredSkills: ["Node.js"],
+      cvSkills: [],
+      count: 6,
+      jobDescription:
+        "You will own production deployments, on-call rotations, and database performance.",
+      cvProfile: { education: ["BS Computer Science"], experienceYears: 2 },
+    };
+    const a = await provider.generateQuestions(input);
+    const b = await provider.generateQuestions(input);
+    expect(a).toEqual(b);
+  });
+
+  it("ranks technical questions by job-description words, not just skills", async () => {
+    const qs = await provider.generateQuestions({
+      jobTitle: "Backend Developer",
+      requiredSkills: [],
+      cvSkills: [],
+      count: 6,
+      jobDescription:
+        "You will own production deployments, on-call rotations, and database performance.",
+    });
+    const technical = qs.filter((q) => q.category === "technical");
+    expect(technical.length).toBeGreaterThan(0);
+    // "database"/"performance" in the description must surface the
+    // database questions ahead of unrelated ones (e.g. CSS/closures).
+    const texts = technical.map((q) => q.text).join(" ");
+    expect(texts).toMatch(/database|SQL/i);
+    expect(texts).not.toMatch(/CSS specificity|closures/i);
+  });
+
+  it("surfaces the failed-deployment scenario for a DevOps-flavoured description", async () => {
+    const qs = await provider.generateQuestions({
+      jobTitle: "Backend Developer",
+      requiredSkills: ["Node.js"],
+      cvSkills: [],
+      count: 10,
+      jobDescription:
+        "Own production deployments and on-call incident response.",
+    });
+    const texts = qs.map((q) => q.text).join(" ");
+    expect(texts).toMatch(/production deployment fails/i);
+  });
+
+  it("surfaces leadership/mentoring questions for a senior CV", async () => {
+    const qs = await provider.generateQuestions({
+      jobTitle: "Engineering Manager",
+      requiredSkills: ["leadership", "management"],
+      cvSkills: ["leadership"],
+      count: 10,
+      cvProfile: { experienceYears: 5 },
+    });
+    const texts = qs.map((q) => q.text).join(" ");
+    expect(texts).toMatch(/led a team/i);
+    expect(texts).toMatch(/onboard a new junior/i);
+  });
+
+  it("picks the background intro and the fast-learning question for a fresh graduate", async () => {
+    const qs = await provider.generateQuestions({
+      jobTitle: "Junior Developer",
+      requiredSkills: ["JavaScript"],
+      cvSkills: ["JavaScript"],
+      count: 10,
+      cvProfile: { education: ["BS Computer Science"], experienceYears: 0 },
+    });
+    expect(qs[0].text).toMatch(/walk me through your background/i);
+    const texts = qs.map((q) => q.text).join(" ");
+    expect(texts).toMatch(/learn something completely new/i);
+  });
+
+  it("keeps the non-technical rule: a support role with a DevOps description still gets no technical questions", async () => {
+    const qs = await provider.generateQuestions({
+      jobTitle: "Customer Support Executive",
+      requiredSkills: [],
+      cvSkills: [],
+      count: 5,
+      jobDescription:
+        "Own production deployments and database performance.",
+    });
+    expect(qs.filter((q) => q.category === "technical")).toHaveLength(0);
   });
 });
 

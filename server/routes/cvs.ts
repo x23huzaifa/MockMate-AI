@@ -3,7 +3,9 @@
  * (mounted at /api/v1/cvs, all endpoints require authentication).
  *
  * Upload flow: multipart "cv" field → multer (memory, 5 MB cap) → magic-byte
- * type detection (never extension/MIME) → private on-disk storage →
+ * type detection (never extension/MIME) + DOCX archive validation
+ * (word/document.xml + [Content_Types].xml must be present) → per-user
+ * rate limit (10/hr) + quota (20 CVs / 100 MB) → private on-disk storage →
  * text extraction + rules-based parsing. The row moves
  * uploaded → processing → ready, or → failed with a sanitized errorMessage.
  *
@@ -15,30 +17,141 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { desc, eq } from "drizzle-orm";
-import fs from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import multer from "multer";
 import { db } from "../../drizzle/db.js";
 import { cvs } from "../../drizzle/schema.js";
-import type { Cv, CvFields } from "../../drizzle/schema.js";
+import type { Cv, CvFields, CvParsedPayload } from "../../drizzle/schema.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { extractCvText, parseCvText } from "../lib/cvParser.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
 import {
   CV_MAX_BYTES,
   CV_MIME_TYPES,
   buildStoredPath,
   detectCvType,
+  isValidDocxArchive,
   ownsCv,
 } from "../lib/cvFiles.js";
 import { validateCorrections } from "../lib/cvValidation.js";
+import { aiStatus, getQuestionProvider } from "../ai/index.js";
+import {
+  AIConfigError,
+  AIError,
+  AINotSupportedError,
+  AIQuotaExceededError,
+} from "../ai/errors.js";
 
 const router = Router();
+
+/** Task 05 (H-11): CV AI review — 10 analyses per hour per user. */
+export const CV_ANALYZE_RATE_LIMIT_MAX_HITS = 10;
+export const CV_ANALYZE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+export const cvAnalyzeLimiter = createRateLimiter(
+  CV_ANALYZE_RATE_LIMIT_MAX_HITS,
+  CV_ANALYZE_RATE_LIMIT_WINDOW_MS
+);
+export const CV_ANALYZE_RATE_KEY_PREFIX = "cv-analyze";
+
+/** 503 payload when CV analysis needs a real provider — honest, actionable. */
+export function analyzeUnconfiguredBody(): { error: string; hint: string } {
+  return {
+    error: "AI CV review requires a configured AI provider.",
+    hint: "Set AI_PROVIDER=gemini and GEMINI_API_KEY in .env — see README.md.",
+  };
+}
+
+/**
+ * Effective CV fields for analysis/import: the user's corrections win,
+ * otherwise the parser output (confidence label stripped — it is not a
+ * field). Null when the CV has no extracted details at all.
+ */
+export function effectiveCvFields(row: {
+  parsedJson: CvParsedPayload | null;
+  userCorrectedJson: CvFields | null;
+}): CvFields | null {
+  if (row.userCorrectedJson) return row.userCorrectedJson;
+  if (!row.parsedJson) return null;
+  const { confidence: _confidence, ...fields } = row.parsedJson;
+  return fields;
+}
+
+/**
+ * Plain-text rendering of the effective fields for the provider's
+ * analyzeCV call. Only facts the parser found or the user confirmed —
+ * nothing invented. Empty string when there is nothing to say.
+ */
+export function buildCvAnalysisText(fields: CvFields): string {
+  const lines: string[] = [];
+  if (fields.name) lines.push(`Name: ${fields.name}`);
+  if (fields.email) lines.push(`Email: ${fields.email}`);
+  if (fields.phone) lines.push(`Phone: ${fields.phone}`);
+  if (fields.experienceYears !== null && fields.experienceYears !== undefined)
+    lines.push(
+      `Years of experience: ${fields.experienceYears}`
+    );
+  if (fields.skills.length > 0)
+    lines.push(`Skills: ${fields.skills.join(", ")}`);
+  if (fields.education.length > 0)
+    lines.push(`Education: ${fields.education.join("; ")}`);
+  return lines.join("\n");
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: CV_MAX_BYTES },
 });
+
+// ---------------------------------------------------------------------------
+// Task 05 (M-B9): upload rate limit + per-user storage quota.
+// A single user could otherwise upload unlimited 5 MB CVs and fill the
+// disk (no quota existed before this change). Both guards sit in the
+// POST handler, checked AFTER file/type validation (invalid requests
+// consume no quota) and BEFORE the file is written or a row inserted.
+// - Rate: 10 uploads / hour / user (same fixed-window limiter style as
+//   the interview/chat limiters in server/lib/rateLimit.ts).
+// - Quota: max 20 CVs per user AND max 100 MB total stored bytes per
+//   user. Failed rows still count: their file is still on disk until
+//   the user deletes the CV. Both rejections are 400/429 with a clear
+//   message telling the user to delete old CVs; there is no automatic
+//   ageing — deleting another user's data silently would be worse.
+// ---------------------------------------------------------------------------
+
+export const CV_UPLOAD_RATE_LIMIT_MAX_HITS = 10;
+export const CV_UPLOAD_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+export const cvUploadLimiter = createRateLimiter(
+  CV_UPLOAD_RATE_LIMIT_MAX_HITS,
+  CV_UPLOAD_RATE_LIMIT_WINDOW_MS
+);
+
+/** Maximum CV rows per user (any status — see note above). */
+export const CV_MAX_COUNT_PER_USER = 20;
+/** Maximum total stored bytes per user across all their CVs. */
+export const CV_MAX_TOTAL_BYTES_PER_USER = 100 * 1024 * 1024; // 100 MB
+
+/**
+ * Task 05 (L-5): parser errors map to a FIXED set of safe messages.
+ * Library error text (pdf-parse / mammoth internals, file paths) is
+ * never stored in `errorMessage` and never returned to the client —
+ * the previous code sliced `err.message` to 200 chars and stored it
+ * verbatim. The type of the file is enough to pick the message; the
+ * underlying error is logged server-side by asyncHandler.
+ */
+export const CV_PARSE_ERROR_MESSAGES = {
+  pdf: "Could not read this PDF file. It may be damaged or password-protected.",
+  docx: "Could not read this DOCX file. It may be damaged or in an unsupported format.",
+  generic: "Could not parse this file. Try a different PDF or DOCX file.",
+} as const;
+
+export function mapCvParseError(
+  _err: unknown,
+  type: "pdf" | "docx"
+): string {
+  return CV_PARSE_ERROR_MESSAGES[type] ?? CV_PARSE_ERROR_MESSAGES.generic;
+}
 
 /** multer wrapper: oversized files → 413 JSON instead of a 500. */
 function singleCvUpload(req: Request, res: Response, next: NextFunction): void {
@@ -127,11 +240,59 @@ router.post(
       return;
     }
 
+    // Task 05 (L-2): ZIP magic alone is not a DOCX — an XLSX/JAR/APK
+    // shares it. Require the OOXML package shape (word/document.xml +
+    // [Content_Types].xml) before accepting the file as DOCX.
+    if (detected === "docx" && !isValidDocxArchive(file.buffer)) {
+      res.status(400).json({
+        error:
+          "Unsupported file type. Only PDF and DOCX files are accepted.",
+      });
+      return;
+    }
+
+    // Task 05 (M-B9): rate limit (10/hr/user), then quota — both after
+    // validation, so invalid uploads consume neither.
+    const uploadKey = `cvs:upload:${userId}`;
+    if (cvUploadLimiter.isLimited(uploadKey)) {
+      res.set(
+        "Retry-After",
+        String(cvUploadLimiter.retryAfterSeconds(uploadKey))
+      );
+      res.status(429).json({
+        error: "Too many CV uploads. Please wait a while before trying again.",
+      });
+      return;
+    }
+
+    const existing = await db
+      .select()
+      .from(cvs)
+      .where(eq(cvs.userId, userId));
+    if (existing.length >= CV_MAX_COUNT_PER_USER) {
+      res.status(400).json({
+        error:
+          "CV limit reached (20 CVs). Delete an old CV before uploading a new one.",
+      });
+      return;
+    }
+    const storedBytes = existing.reduce((sum, row) => sum + row.fileSize, 0);
+    if (storedBytes + file.size > CV_MAX_TOTAL_BYTES_PER_USER) {
+      res.status(400).json({
+        error:
+          "Storage limit reached (100 MB total). Delete an old CV before uploading a new one.",
+      });
+      return;
+    }
+    cvUploadLimiter.record(uploadKey);
+
     const originalFilename = (file.originalname || "upload").slice(0, 255);
     const storedPath = buildStoredPath(userId, detected);
     const absolutePath = absoluteStoredPath(storedPath);
-    fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
-    fs.writeFileSync(absolutePath, file.buffer);
+    // Task 05 (L-5): async writes — the old fs.writeFileSync blocked
+    // the event loop for the whole upload.
+    await mkdir(path.dirname(absolutePath), { recursive: true });
+    await writeFile(absolutePath, file.buffer);
 
     await db.insert(cvs).values({
       userId,
@@ -168,14 +329,10 @@ router.post(
         })
         .where(eq(cvs.id, created.id));
     } catch (err) {
-      // Sanitized message only — no stack traces or file paths leak out.
-      const message =
-        err instanceof Error && err.message
-          ? err.message.slice(0, 200)
-          : "Could not parse this file.";
+      // Task 05 (L-5): fixed safe message only — never library text.
       await db
         .update(cvs)
-        .set({ status: "failed", errorMessage: message })
+        .set({ status: "failed", errorMessage: mapCvParseError(err, detected) })
         .where(eq(cvs.id, created.id));
     }
 
@@ -300,6 +457,87 @@ router.patch(
 );
 
 // ---------------------------------------------------------------------------
+// POST /:id/analyze — Task 05 (H-11): AI review of one of my CVs.
+// Ownership-checked (404 for missing OR other users' rows), rate-limited
+// to 10/hr per user. Calls the provider's analyzeCV (Gemini when
+// configured); the template provider throws AINotSupportedError → honest
+// 503, never a faked review.
+// ---------------------------------------------------------------------------
+
+router.post(
+  "/:id/analyze",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = userIdOf(req);
+    const id = parseIdParam(req.params.id);
+    if (userId === null || id === null) {
+      res.status(userId === null ? 401 : 404).json({
+        error: userId === null ? "Unauthorized" : "CV not found.",
+      });
+      return;
+    }
+    const row = await findCv(id);
+    if (!ownsCv(row, userId)) {
+      res.status(404).json({ error: "CV not found." });
+      return;
+    }
+    const rateKey = `${CV_ANALYZE_RATE_KEY_PREFIX}:${userId}`;
+    if (cvAnalyzeLimiter.isLimited(rateKey)) {
+      res.set(
+        "Retry-After",
+        String(cvAnalyzeLimiter.retryAfterSeconds(rateKey))
+      );
+      res.status(429).json({
+        error:
+          "Too many AI review requests. Please wait a while before trying again.",
+      });
+      return;
+    }
+    const fields = effectiveCvFields(row);
+    const cvText = fields ? buildCvAnalysisText(fields) : "";
+    if (!cvText) {
+      res.status(400).json({
+        error:
+          "This CV has no extracted details to review yet. Correct its fields first, or re-upload a CV that parses.",
+      });
+      return;
+    }
+
+    const provider = getQuestionProvider();
+    if (typeof provider.analyzeCV !== "function") {
+      res.status(503).json(analyzeUnconfiguredBody());
+      return;
+    }
+    cvAnalyzeLimiter.record(rateKey);
+    try {
+      const analysis = await provider.analyzeCV({ cvText });
+      res.status(200).json({
+        analysis,
+        provider: aiStatus().provider,
+      });
+    } catch (err) {
+      if (err instanceof AINotSupportedError || err instanceof AIConfigError) {
+        res.status(503).json(analyzeUnconfiguredBody());
+        return;
+      }
+      if (err instanceof AIQuotaExceededError) {
+        res.status(429).json({
+          error: "AI is busy right now. Try again in a moment.",
+        });
+        return;
+      }
+      if (err instanceof AIError) {
+        res.status(502).json({
+          error: "The AI provider returned an unusable response. Try again.",
+        });
+        return;
+      }
+      throw err;
+    }
+  })
+);
+
+// ---------------------------------------------------------------------------
 // DELETE /:id — delete the stored file and the row
 // ---------------------------------------------------------------------------
 
@@ -322,8 +560,9 @@ router.delete(
     }
 
     // Best-effort file removal; the DB row is the source of truth.
+    // Task 05 (L-5): async rm, matching the async write on upload.
     try {
-      fs.rmSync(absoluteStoredPath(row.storedPath), { force: true });
+      await rm(absoluteStoredPath(row.storedPath), { force: true });
     } catch {
       // fall through — still delete the row
     }

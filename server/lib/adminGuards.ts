@@ -4,7 +4,7 @@
  * Rules (both return a human-readable error, or null when allowed):
  * 1. You cannot demote yourself (would lock you out of /admin mid-session).
  * 2. You cannot demote the last remaining admin (would leave the admin
- *    panel permanently unreachable when ADMIN_EMAIL is unset).
+ *    panel permanently unreachable when no admin exists).
  */
 
 export type RoleChangeRequest = {

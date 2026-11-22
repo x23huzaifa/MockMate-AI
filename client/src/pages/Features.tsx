@@ -1,206 +1,65 @@
 /**
- * Public features page (/features). Honest capability notes only —
- * no "AI-powered" claims for the template engine, voice marked experimental.
+ * Features page (2026-11-21 rework). Lists ONLY what really works in the
+ * stripped-down app — upload CV, live voice interview from the CV,
+ * English + Urdu understanding, the end results (Jobs, Skill gap,
+ * CV Builder) and light / dark mode. The hidden modules (job profiles,
+ * progress, history, language settings, chat, skills agent, resume
+ * tailoring, English practice) are not advertised any more.
  */
 import { Link } from "react-router-dom";
-import Footer from "./Footer";
-import {
-  FONT,
-  navBar,
-  navGhost,
-  navLink,
-  navPrimary,
-  pageWrap,
-} from "./styles";
-import { SiteLogo } from "../components/logos";
+import type { ReactNode } from "react";
+import PublicPage from "../components/PublicPage";
 
-const card: React.CSSProperties = {
-  maxWidth: 680,
-  margin: "4vh auto",
-  padding: "2.5rem",
-  borderRadius: 16,
-  background: "#ffffff",
-  boxShadow: "0 12px 40px rgba(11, 16, 32, 0.10)",
-  lineHeight: 1.7,
-  color: "#182033",
-  fontFamily: FONT,
-};
+/** One feature tile: an icon, a title and one honest sentence. */
+function Tile({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <div className="mm-tile">
+      <span className="mm-tile-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <h2>{title}</h2>
+      <p>{children}</p>
+    </div>
+  );
+}
 
-const grid: React.CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-  gap: "1rem",
-  marginTop: "1.5rem",
-};
-
-const featureCard: React.CSSProperties = {
-  border: "1px solid #e2e8f0",
-  borderRadius: 12,
-  padding: "1.25rem",
-  background: "#F7F8FC",
-};
-
-const featureTitle: React.CSSProperties = {
-  margin: "0 0 0.5rem",
-  fontSize: "1.05rem",
-};
-
-const note: React.CSSProperties = {
-  margin: "0.75rem 0 0",
-  fontSize: "0.82rem",
-  color: "#64748B",
-  borderTop: "1px dashed #cbd5e1",
-  paddingTop: "0.6rem",
-};
-
-const badge: React.CSSProperties = {
-  display: "inline-block",
-  fontSize: "0.7rem",
-  fontWeight: 700,
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  color: "#8B5CF6",
-  background: "#f1eafe",
-  borderRadius: 999,
-  padding: "0.15rem 0.6rem",
-  marginLeft: "0.5rem",
-  verticalAlign: "middle",
-};
-
-const ctaRow: React.CSSProperties = {
-  display: "flex",
-  gap: "0.75rem",
-  marginTop: "2rem",
-  flexWrap: "wrap",
-};
+/** 20px line icon wrapper (inherits the text colour). */
+function Icon({ d }: { d: string }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
 
 export default function Features() {
   return (
-    <div style={pageWrap}>
-      <nav
-        style={{
-          ...navBar,
-          justifyContent: "space-between",
-          alignItems: "center",
-          maxWidth: 680,
-        }}
-        aria-label="Site"
-      >
-        <Link
-          to="/"
-          style={navLink}
-        >
-          <SiteLogo />
-        </Link>
-        <div style={{ display: "flex", gap: "0.75rem" }}>
-          <Link to="/login" style={navGhost}>
-            Sign in
-          </Link>
-          <Link to="/register" style={navPrimary}>
-            Get started
-          </Link>
-        </div>
-      </nav>
-
-      <main style={card}>
-        <h1 style={{ margin: "0 0 0.5rem", fontSize: "1.8rem" }}>Features</h1>
-        <p style={{ margin: "0 0 0.5rem", color: "#64748B" }}>
-          Everything below is built and working. Capability notes are honest —
-          where something is limited or experimental, we say so.
-        </p>
-
-        <div style={grid}>
-          <div style={featureCard}>
-            <h2 style={featureTitle}>Structured mock interviews</h2>
-            <p style={{ margin: 0, fontSize: "0.92rem" }}>
-              Role-matched questions, one at a time, with pause, resume, and
-              end-early controls. Answers are scored on relevance, depth,
-              clarity, and structure with actionable feedback.
-            </p>
-            <p style={note}>
-              Honest note: questions come from a deterministic template bank
-              (labeled "beta"), and scoring is a transparent rubric heuristic
-              — not human judgment and not a hiring prediction.
-            </p>
-          </div>
-
-          <div style={featureCard}>
-            <h2 style={featureTitle}>CV upload &amp; analysis</h2>
-            <p style={{ margin: 0, fontSize: "0.92rem" }}>
-              Upload a PDF or DOCX (5 MB max, content-checked). Skills,
-              education, and experience are extracted and shown for your
-              review — correct anything the parser gets wrong.
-            </p>
-            <p style={note}>
-              Honest note: parsing is rules-based, not AI. Low-confidence
-              extractions are labeled as such instead of guessed.
-            </p>
-          </div>
-
-          <div style={featureCard}>
-            <h2 style={featureTitle}>Multilingual practice</h2>
-            <p style={{ margin: 0, fontSize: "0.92rem" }}>
-              Practice in English, Urdu script, or Roman Urdu — with four
-              separate settings for interview, response, feedback, and
-              evaluation language. Code-switching is never penalized.
-            </p>
-            <p style={note}>
-              Honest note: non-English support is partial (see our language
-              notes). Urdu-script rendering uses RTL layout.
-            </p>
-          </div>
-
-          <div style={featureCard}>
-            <h2 style={featureTitle}>Progress tracking</h2>
-            <p style={{ margin: 0, fontSize: "0.92rem" }}>
-              Score trends, per-dimension averages, and searchable session
-              history — so you can see real improvement over time.
-            </p>
-            <p style={note}>
-              Honest note: every number is computed from your stored sessions.
-              Nothing is fabricated; empty states stay empty until you
-              practice.
-            </p>
-          </div>
-
-          <div style={featureCard}>
-            <h2 style={featureTitle}>
-              Voice input &amp; read-aloud<span style={badge}>experimental</span>
-            </h2>
-            <p style={{ margin: 0, fontSize: "0.92rem" }}>
-              Hear questions read aloud and dictate answers with your
-              microphone. Transcripts are always editable before you submit.
-            </p>
-            <p style={note}>
-              Honest note: browser Web Speech API only (best in Chrome/Edge
-              desktop). Text input always works as the fallback.
-            </p>
-          </div>
-
-          <div style={featureCard}>
-            <h2 style={featureTitle}>Private by design + admin</h2>
-            <p style={{ margin: 0, fontSize: "0.92rem" }}>
-              Your CVs, answers, and reports belong to you. Role-based admin
-              tooling with an audit log keeps management accountable.
-            </p>
-            <p style={note}>
-              Honest note: admins see session metadata only — never your
-              transcripts or CV contents — unless you share them.
-            </p>
-          </div>
-        </div>
-
-        <div style={ctaRow}>
-          <Link to="/register" style={{ ...navPrimary, padding: "0.7rem 1.4rem" }}>
-            Start practicing free
-          </Link>
-          <Link to="/how-it-works" style={{ ...navGhost, padding: "0.7rem 1.4rem" }}>
-            How it works
-          </Link>
-        </div>
-      </main>
-
-      <Footer />
-    </div>
+    <PublicPage>
+      <p className="mm-kicker">Features</p>
+      <h1 className="mm-h1">What MockMate does</h1>
+      <p className="mm-lead">One simple flow: upload your CV, talk to the interviewer, see your results. Nothing else to set up.</p>
+      <div className="mm-grid">
+        <Tile icon={<Icon d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 18v-6M9 15l3-3 3 3" />} title="CV upload">
+          Upload a PDF or Word CV once. Your skills, education and experience are read automatically and kept for your next interview.
+        </Tile>
+        <Tile icon={<Icon d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3" />} title="Live voice interview from your CV">
+          The AI interviewer (Google Gemini) greets you and asks questions about your own CV. Just talk — your answer is sent after a short pause and the reply is spoken back. No submit button.
+        </Tile>
+        <Tile icon={<Icon d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 4-3 7-7 8M14 21l4-9 4 9M15.5 18h5" />} title="English + Urdu understanding">
+          Answer in English, Urdu or a mix — the interviewer understands both and keeps the interview in English by default.
+        </Tile>
+        <Tile icon={<Icon d="M4 20V10M10 20V4M16 20v-7M22 20H2" />} title="End results">
+          When the call ends you get three icons: job matches from your skills, a skill-gap list, and the CV Builder to improve your CV.
+        </Tile>
+        <Tile icon={<Icon d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z" />} title="Light and dark mode">
+          A clean white theme and a soft dark-grey theme — switch any time from the icon in the header.
+        </Tile>
+      </div>
+      <p className="mm-note">Voice needs Chrome or Edge with a microphone. Without a Gemini key the app runs in a clearly-labelled template mode.</p>
+      <div className="mm-actions">
+        <Link to="/register" className="mm-pill-sm">Get started</Link>
+        <Link to="/how-it-works" className="mm-pill-outline">How it works</Link>
+      </div>
+    </PublicPage>
   );
 }

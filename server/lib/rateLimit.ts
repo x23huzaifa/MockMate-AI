@@ -8,8 +8,11 @@
  *
  * `createRateLimiter` builds an independent limiter; the contact-form
  * limiter below is the default instance (kept as module-level functions
- * for backward compatibility with existing tests). The auth limiter guards
- * login/register against credential stuffing (10 attempts / 15 min / IP).
+ * for backward compatibility with existing tests). The login limiter
+ * guards login against credential stuffing (10 failed attempts /
+ * 15 min / IP, plus a per-email bucket); register has its own separate
+ * bucket (`registerLimiter`, same quota) so the two endpoints cannot
+ * lock each other out behind a shared NAT/proxy IP.
  *
  * Pure functions over an injectable `now` — unit-testable without timers.
  */
@@ -24,6 +27,13 @@ export interface RateLimiter {
    * Retry-After response header). 0 when the key is not limited.
    */
   retryAfterSeconds(key: string, now?: number): number;
+  /**
+   * Task 08 (M-B10): forget all recorded hits for one key (e.g. a
+   * successful login clears the failed-attempt bucket for that email, so
+   * a user who finally remembers their password is not locked out by
+   * their own earlier mistakes). Other keys are untouched.
+   */
+  clear(key: string): void;
   /** Test-only: clear all recorded hits. */
   reset(): void;
 }
@@ -60,6 +70,9 @@ export function createRateLimiter(
       if (kept.length < maxHits) return 0;
       const oldest = Math.min(...kept);
       return Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    },
+    clear(key: string): void {
+      hits.delete(key);
     },
     reset(): void {
       hits.clear();
@@ -100,7 +113,8 @@ export function resetRateLimit(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Auth endpoints: 10 attempts per 15 minutes per IP (login + register).
+// Login endpoint: 10 failed attempts per 15 minutes per IP, plus a
+// per-email-identifier bucket (authIdentifierLimiter below).
 // ---------------------------------------------------------------------------
 
 export const AUTH_RATE_LIMIT_MAX_HITS = 10;
@@ -109,6 +123,73 @@ export const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 export const authLimiter = createRateLimiter(
   AUTH_RATE_LIMIT_MAX_HITS,
   AUTH_RATE_LIMIT_WINDOW_MS
+);
+
+// ---------------------------------------------------------------------------
+// Task 05 (M-B10): register gets its OWN bucket, separate from login.
+// Login and register previously shared `authLimiter`, so 10 registrations
+// from one NAT/proxy IP locked out every login behind it for 15 minutes
+// (and vice versa). Same quota (10 / 15 min / IP) — only the bucket is
+// separate. Register records every valid attempt after validation
+// (mass-registration guard); login records only failed logins, after
+// validation (see server/routes/auth.ts).
+// ---------------------------------------------------------------------------
+
+export const registerLimiter = createRateLimiter(
+  AUTH_RATE_LIMIT_MAX_HITS,
+  AUTH_RATE_LIMIT_WINDOW_MS
+);
+
+// ---------------------------------------------------------------------------
+// Task 08 (M-B10): failed-login attempts per normalized email identifier.
+// A second bucket alongside the IP bucket above: an attacker rotating IPs
+// cannot brute-force one account forever, and the key is the normalized
+// (lowercased, trimmed) email so "User@Example.com" and
+// "user@example.com" share one bucket and cannot be used to dodge the
+// limit by changing capitalization.
+//
+// TRADE-OFF (documented): this bucket can temporarily lock out one
+// identifier if an attacker deliberately fails logins for a victim's
+// email. The threshold is deliberately higher than the IP bucket
+// (20 vs 10 per 15 min) and a successful login clears the identifier's
+// bucket, so the lockout is short-lived and self-healing for the real
+// owner. The generic 401/429 responses never reveal whether the email
+// exists, so the bucket leaks no account status.
+// ---------------------------------------------------------------------------
+
+export const AUTH_IDENTIFIER_RATE_LIMIT_MAX_HITS = 20;
+export const AUTH_IDENTIFIER_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+export const authIdentifierLimiter = createRateLimiter(
+  AUTH_IDENTIFIER_RATE_LIMIT_MAX_HITS,
+  AUTH_IDENTIFIER_RATE_LIMIT_WINDOW_MS
+);
+
+// ---------------------------------------------------------------------------
+// Task 08 (H-2): interview creation and answer submission, per user.
+// Each answer may trigger one Gemini evaluation call, so these are the
+// two most expensive endpoints in the app. Limits follow the existing
+// aiAssist convention (20/hr/user) but are sized for real interview use:
+// a session is ~5–10 questions, so 10 new interviews/hour and 60
+// answers/hour let a legitimate user run several full interviews per
+// hour while a runaway client cannot burn the free-tier Gemini quota.
+// Keyed by user id (authenticated endpoints), not IP.
+// ---------------------------------------------------------------------------
+
+export const INTERVIEW_CREATE_RATE_LIMIT_MAX_HITS = 10;
+export const INTERVIEW_CREATE_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+export const interviewCreateLimiter = createRateLimiter(
+  INTERVIEW_CREATE_RATE_LIMIT_MAX_HITS,
+  INTERVIEW_CREATE_RATE_LIMIT_WINDOW_MS
+);
+
+export const INTERVIEW_ANSWER_RATE_LIMIT_MAX_HITS = 60;
+export const INTERVIEW_ANSWER_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+export const interviewAnswerLimiter = createRateLimiter(
+  INTERVIEW_ANSWER_RATE_LIMIT_MAX_HITS,
+  INTERVIEW_ANSWER_RATE_LIMIT_WINDOW_MS
 );
 
 // ---------------------------------------------------------------------------

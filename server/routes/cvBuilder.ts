@@ -25,12 +25,15 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "../../drizzle/db.js";
 import {
   cvDocuments,
+  cvs,
   type CvBuilderContent,
   type CvDocument,
+  type CvFields,
 } from "../../drizzle/schema.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { aiAssistLimiter } from "../lib/rateLimit.js";
+import { ownsCv } from "../lib/cvFiles.js";
 import { getQuestionProvider } from "../ai/index.js";
 import {
   AIConfigError,
@@ -252,8 +255,87 @@ export function toDocumentSummary(row: CvDocument) {
 export function assistUnconfiguredBody(): { error: string; hint: string } {
   return {
     error: "AI writing assist requires a configured AI provider.",
-    hint: "Set AI_PROVIDER=gemini and GEMINI_API_KEY in .env — see AI_SETUP.md. You can still write every section manually.",
+    hint: "Set AI_PROVIDER=gemini and GEMINI_API_KEY in .env — see README.md. You can still write every section manually.",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Task 05 (H-7): import a builder document from an uploaded CV
+// ---------------------------------------------------------------------------
+
+export function emptyBuilderContent(): CvBuilderContent {
+  return {
+    fullName: "",
+    email: "",
+    phone: "",
+    headline: "",
+    summary: "",
+    targetRole: "",
+    education: [],
+    skills: [],
+    projects: [],
+    experience: [],
+    certifications: [],
+    languages: [],
+  };
+}
+
+/**
+ * Seed builder content from an uploaded CV's extracted/corrected fields.
+ * Only copies what the parser (or the user's corrections) actually found —
+ * nothing is invented. Education strings become school-only entries
+ * (degree/years unknown); the parsed years-of-experience figure is kept
+ * as a factual, editable headline line ("3 years of experience") because
+ * the builder has no standalone years field — the import notice says so.
+ */
+export function mapUploadedCvToBuilderContent(
+  fields: CvFields | null | undefined
+): CvBuilderContent {
+  const content = emptyBuilderContent();
+  if (!fields) return content;
+  content.fullName = fields.name ?? "";
+  content.email = fields.email ?? "";
+  content.phone = fields.phone ?? "";
+  content.skills = [...(fields.skills ?? [])];
+  content.education = (fields.education ?? []).map((school) => ({
+    school,
+    degree: "",
+    years: "",
+  }));
+  if (fields.experienceYears !== null && fields.experienceYears !== undefined) {
+    const n = fields.experienceYears;
+    content.headline = `${n} year${n === 1 ? "" : "s"} of experience`;
+  }
+  return content;
+}
+
+/** Count how many importable fields a parsed/corrected CV actually holds. */
+export function countImportedFields(
+  fields: CvFields | null | undefined
+): number {
+  if (!fields) return 0;
+  let n = 0;
+  if (fields.name) n += 1;
+  if (fields.email) n += 1;
+  if (fields.phone) n += 1;
+  if (fields.skills.length > 0) n += fields.skills.length;
+  if (fields.education.length > 0) n += fields.education.length;
+  if (fields.experienceYears !== null && fields.experienceYears !== undefined)
+    n += 1;
+  return n;
+}
+
+export function validateImportInput(
+  body: unknown
+): ValidationResult<{ cvId: number }> {
+  if (typeof body !== "object" || body === null) {
+    return { ok: false, error: "Invalid input." };
+  }
+  const cvId = (body as { cvId?: unknown }).cvId;
+  if (typeof cvId !== "number" || !Number.isInteger(cvId) || cvId <= 0) {
+    return { ok: false, error: "cvId must be a positive integer." };
+  }
+  return { ok: true, value: { cvId } };
 }
 
 // ---------------------------------------------------------------------------
@@ -341,6 +423,81 @@ router.post(
       return;
     }
     res.status(201).json({ document: toPublicDocument(rows[0]) });
+  })
+);
+
+// ---------------------------------------------------------------------------
+// POST /import-from-cv — Task 05 (H-7): seed a new builder document from
+// one of the user's uploaded CVs. Corrected fields win over parsed ones.
+// 404 for a missing CV or another user's CV (no IDOR leak); 400 when the
+// CV has no extracted details to import.
+// ---------------------------------------------------------------------------
+
+router.post(
+  "/import-from-cv",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = userIdOf(req);
+    if (userId === null) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const checked = validateImportInput(req.body);
+    if (!checked.ok || !checked.value) {
+      res.status(400).json({ error: checked.error ?? "Invalid input." });
+      return;
+    }
+    const cvRows = await db
+      .select()
+      .from(cvs)
+      .where(eq(cvs.id, checked.value.cvId))
+      .limit(1);
+    const cv = cvRows[0] ?? null;
+    if (!ownsCv(cv, userId)) {
+      res.status(404).json({ error: "CV not found." });
+      return;
+    }
+    // Corrected fields win; fall back to the parser output.
+    const fields = cv.userCorrectedJson ?? cv.parsedJson ?? null;
+    const importedFields = countImportedFields(fields);
+    if (importedFields === 0) {
+      res.status(400).json({
+        error:
+          "This CV has no extracted details to import yet. Upload a CV that parses, or correct its fields first.",
+      });
+      return;
+    }
+    const content = mapUploadedCvToBuilderContent(fields);
+    const title = `Imported: ${cv.originalFilename}`.slice(
+      0,
+      CV_DOC_TITLE_MAX_LENGTH
+    );
+    await db.insert(cvDocuments).values({
+      userId,
+      title,
+      template: "modern",
+      content,
+    });
+    const rows = await db
+      .select()
+      .from(cvDocuments)
+      .where(eq(cvDocuments.userId, userId))
+      .orderBy(desc(cvDocuments.id))
+      .limit(1);
+    if (!rows[0]) {
+      res.status(500).json({ error: "Internal server error." });
+      return;
+    }
+    res.status(201).json({
+      document: toPublicDocument(rows[0]),
+      importedFrom: {
+        cvId: cv.id,
+        originalFilename: cv.originalFilename,
+        fieldsImported: importedFields,
+        experienceYears: fields?.experienceYears ?? null,
+        usedCorrections: cv.userCorrectedJson !== null,
+      },
+    });
   })
 );
 

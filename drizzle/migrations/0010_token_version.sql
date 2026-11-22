@@ -1,0 +1,17 @@
+-- MockMate AI — 0010_token_version: JWT revocation counter (Task 08, H-1).
+-- Hand-written to match drizzle/schema.ts exactly.
+--
+-- `users.tokenVersion` is the session-revocation counter. Every JWT carries
+-- the tokenVersion it was issued at; requireAuth rejects tokens whose
+-- version no longer matches this column. Bumping the column (admin role
+-- change, admin seeding/promotion) invalidates all previously issued
+-- tokens for that user immediately.
+--
+-- Safe for existing users: NOT NULL DEFAULT 0, so every existing row gets
+-- tokenVersion 0 and every token issued before this migration (which has
+-- no tokenVersion claim) is treated as version 0 and keeps working until
+-- the column is bumped. No rows are deleted, no data is reset.
+-- drizzle-kit migrate runs each migration once (tracked in
+-- __drizzle_migrations), so no re-run guard is needed; running this file
+-- by hand a second time will error on the duplicate column, as expected.
+ALTER TABLE `users` ADD COLUMN `tokenVersion` int NOT NULL DEFAULT 0;

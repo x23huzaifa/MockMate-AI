@@ -63,6 +63,55 @@
    "tag": "0009_practice",
    "version": "7",
    "when": 1791761930907
+  },
+  {
+   "breakpoints": true,
+   "idx": 9,
+   "tag": "0010_token_version",
+   "version": "7",
+   "when": 1793995142973
+  },
+  {
+   "breakpoints": true,
+   "idx": 10,
+   "tag": "0011_indexes",
+   "version": "7",
+   "when": 1794938452366
+  },
+  {
+   "breakpoints": true,
+   "idx": 11,
+   "tag": "0012_email_verification",
+   "version": "7",
+   "when": 1794938547456
+  },
+  {
+   "breakpoints": true,
+   "idx": 12,
+   "tag": "0013_notifications",
+   "version": "7",
+   "when": 1794938419150
+  },
+  {
+   "breakpoints": true,
+   "idx": 13,
+   "tag": "0014_skill_gap_analyses",
+   "version": "7",
+   "when": 1794938536888
+  },
+  {
+   "breakpoints": true,
+   "idx": 14,
+   "tag": "0015_chat_idempotency",
+   "version": "7",
+   "when": 1794938471455
+  },
+  {
+   "breakpoints": true,
+   "idx": 15,
+   "tag": "0016_communication_profile_memory",
+   "version": "7",
+   "when": 1795036070000
   }
  ],
  "version": "7"

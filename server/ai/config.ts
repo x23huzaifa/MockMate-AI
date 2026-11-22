@@ -17,7 +17,13 @@
  *   otherwise → "template" (demo mode)
  */
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+/**
+ * Fix 2026-11-22: was "gemini-3.8-flash", which answered 503 "high
+ * demand" on the free tier. gemini-3.5-flash answered OK on the same key
+ * (laptop check, 2026-11-22); busy models also fall back automatically
+ * (see modelFallback.ts).
+ */
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash";
 
 export type AIProviderName = "gemini" | "template";
 export type AIMode = "auto" | "force-template";
@@ -25,7 +31,7 @@ export type AIMode = "auto" | "force-template";
 export interface AiConfig {
   /** Null when GEMINI_API_KEY is unset/blank → template provider is used. */
   apiKey: string | null;
-  /** Model id, e.g. "gemini-3.8-flash". Never blank. */
+  /** Model id, e.g. "gemini-3.5-flash". Never blank. */
   model: string;
   /** Requested provider. Default "template" (explicit opt-in for Gemini). */
   provider: AIProviderName;

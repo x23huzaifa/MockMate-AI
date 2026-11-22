@@ -85,9 +85,25 @@ export function aggregateProgress(input: {
     (s) => !TERMINAL_STATUSES.has(s.status)
   ).length;
 
+  // Task 10 (issue #5): scores come ONLY from completed sessions.
+  // Before this, every evaluation counted — including answers from
+  // in-progress sessions — so the page showed "Average score 1.25"
+  // and "Best session 1.25" with 0 completed sessions. An average
+  // over unfinished interviews is not a result; it is a misleading
+  // number. With 0 completed sessions every score field is null and
+  // the UI renders its honest empty state ("—" / "No scored sessions
+  // yet"). Counts (total / completed / in progress / by language)
+  // still describe all sessions — they are counts, not scores.
+  const completedSessionIds = new Set(
+    sessions.filter((s) => s.status === "completed").map((s) => s.id)
+  );
+  const scoredEvaluations = evaluations.filter((e) =>
+    completedSessionIds.has(e.sessionId)
+  );
+
   // Overall score of one session = mean of its evaluated answers' scores.
   const evalsBySession = new Map<number, ProgressEvaluationRow[]>();
-  for (const e of evaluations) {
+  for (const e of scoredEvaluations) {
     const arr = evalsBySession.get(e.sessionId) ?? [];
     arr.push(e);
     evalsBySession.set(e.sessionId, arr);
@@ -107,7 +123,7 @@ export function aggregateProgress(input: {
 
   const dim = (key: "relevance" | "depth" | "clarity" | "structure") =>
     mean(
-      evaluations
+      scoredEvaluations
         .map((e) => e.scores[key])
         .filter((n) => typeof n === "number" && Number.isFinite(n))
     );
@@ -146,7 +162,7 @@ export function aggregateProgress(input: {
   const categoryByQuestion = new Map<number, string>();
   for (const q of questions) categoryByQuestion.set(q.id, q.category);
   const scoresByCategory = new Map<string, number[]>();
-  for (const e of evaluations) {
+  for (const e of scoredEvaluations) {
     const category = categoryByQuestion.get(e.questionId);
     const score = toScore(e.overallScore);
     if (!category || score === null) continue;

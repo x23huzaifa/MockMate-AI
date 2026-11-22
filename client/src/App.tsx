@@ -1,75 +1,80 @@
 /**
  * App shell: auth provider + route table.
  *
- * /                    → public landing page
- * /login               → sign-in (redirects to /dashboard when signed in)
- * /register            → registration (redirects to /dashboard when signed in)
- * /contact             → public contact form
- * /features            → public feature overview (honest capability notes)
- * /how-it-works        → public 4-step guide
- * /about               → public about page
- * /privacy             → public privacy policy
- * /terms               → public terms of use
- * /dashboard           → protected; unauthenticated visitors go to /login
- * /cvs                 → protected CV upload + parsing
- * /jobs                → protected job-profile manager (Phase C)
- * /interview/setup     → protected interview setup (Phase C)
- * /interview/:id       → protected interview runner (Phase C)
- * /interview/:id/report→ protected interview report (Phase C)
- * /settings/languages   → protected language settings (Phase D)
- * /progress            → protected progress overview (Phase F)
- * /history             → protected session history (Phase F)
- * /admin               → admin-only panel (Phase F)
- * /cv-builder          → protected AI CV builder (Phase 3)
- * /skill-gap           → protected skill gap analysis (Phase 3)
- * /english-practice    → protected English practice (Phase 3)
- * /logo-concepts       → public logo concept gallery (Phase 3)
+ * 2026-11-21 strip-down (user: "jo bhi extra sab kuch hai wo sab remove
+ * karo"): after login the app is ONLY Upload CV / Start interview → the
+ * live interview → Jobs / Skill gap / CV Builder. Every other protected
+ * page was removed from the UI (clean release 2026-11-22): its old URL
+ * redirects to /live-interview so bookmarks still work. The backend APIs
+ * are kept.
+ * Public pages: landing, auth, and Features / How it works / About /
+ * Contact / Privacy / Terms (rewritten for the new flow, linked from the
+ * thin footer). The dev-only /logo-concepts page redirects home.
+ *
+ * Visible routes:
+ * /                    → public landing page (signed in → /live-interview)
+ * /login, /register    → auth
+ * /verify-email, /reset-password, /forgot-password → auth email flows
+ * /features, /how-it-works, /about, /contact, /privacy, /terms → info pages
+ * /live-interview      → protected MAIN experience
+ * /cv-builder          → protected CV Builder (end-screen icon)
+ * /admin               → admin-only panel (kept, unlinked)
+ * *                    → NotFound page
+ *
+ * Hidden (redirect): /dashboard /chat /profile /cvs /jobs /interview/*
+ * /settings/* /progress /history /skill-gap /skills-agent
+ * /resume-tailoring /english-practice → /live-interview;
+ * /logo-concepts → /
  */
 import { Navigate, Route, Routes } from "react-router-dom";
 import type { ReactNode } from "react";
 import { AuthProvider, useAuth } from "./lib/auth";
-import Admin, { NotAuthorized } from "./pages/Admin";
+import AppShell from "./components/AppShell";
 import About from "./pages/About";
-import Chat from "./pages/Chat";
 import Contact from "./pages/Contact";
-import CvBuilder from "./pages/CvBuilder";
-import Cvs from "./pages/Cvs";
-import Dashboard from "./pages/Dashboard";
 import Features from "./pages/Features";
-import History from "./pages/History";
 import HowItWorks from "./pages/HowItWorks";
-import InterviewReport from "./pages/InterviewReport";
-import InterviewRunner from "./pages/InterviewRunner";
-import InterviewSetup from "./pages/InterviewSetup";
-import JobProfiles from "./pages/JobProfiles";
-import EnglishPractice from "./pages/EnglishPractice";
+import { HIDDEN_APP_PATHS, HIDDEN_PUBLIC_PATHS } from "./lib/hiddenRoutes";
+import { useTheme } from "./pages/theme";
+import Admin, { NotAuthorized } from "./pages/Admin";
+import CvBuilder from "./pages/CvBuilder";
+import ForgotPassword from "./pages/ForgotPassword";
 import Landing from "./pages/Landing";
-import LanguageSettings from "./pages/LanguageSettings";
+import LiveInterview from "./pages/LiveInterview";
 import Login from "./pages/Login";
-import LogoConcepts from "./pages/LogoConcepts";
+import NotFound from "./pages/NotFound";
 import Privacy from "./pages/Privacy";
-import Progress from "./pages/Progress";
 import Register from "./pages/Register";
-import SkillGap from "./pages/SkillGap";
+import ResetPassword from "./pages/ResetPassword";
 import Terms from "./pages/Terms";
+import VerifyEmail from "./pages/VerifyEmail";
+
+/**
+ * Task 05 (L-9): the themed loading state for the route guards. The
+ * old bare `Loading…` div sat on the dark `index.html` body as
+ * grey-on-navy with no background. This is the same pageWrap the
+ * themed pages use, so the wait looks like the app.
+ */
+function ThemedLoading() {
+  const { styles } = useTheme();
+  return (
+    <div
+      style={{
+        ...styles.pageWrap,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <p style={{ color: styles.tokens.textSecondary }}>Loading…</p>
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontFamily: "system-ui, sans-serif",
-          color: "#64748B",
-        }}
-      >
-        Loading…
-      </div>
-    );
+    return <ThemedLoading />;
   }
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
@@ -83,20 +88,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 function AdminRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontFamily: "system-ui, sans-serif",
-          color: "#64748B",
-        }}
-      >
-        Loading…
-      </div>
-    );
+    return <ThemedLoading />;
   }
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== "admin") return <NotAuthorized />;
@@ -110,126 +102,52 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/contact" element={<Contact />} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="/features" element={<Features />} />
         <Route path="/how-it-works" element={<HowItWorks />} />
         <Route path="/about" element={<About />} />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/terms" element={<Terms />} />
-        <Route path="/logo-concepts" element={<LogoConcepts />} />
+        <Route path="/contact" element={<Contact />} />
+        {HIDDEN_PUBLIC_PATHS.map((p) => (
+          <Route key={p} path={p} element={<Navigate to="/" replace />} />
+        ))}
+        {/* Live interview (2026-11-21): the main experience — full-screen,
+            outside the sidebar shell. /dashboard now lands here too. */}
         <Route
-          path="/dashboard"
+          path="/live-interview"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <LiveInterview />
             </ProtectedRoute>
           }
         />
+        {HIDDEN_APP_PATHS.map((p) => (
+          <Route key={p} path={p} element={<Navigate to="/live-interview" replace />} />
+        ))}
+        {/* Slim shell (back arrow + theme icon + account menu) for the
+            only pages left besides the interview: CV Builder and the
+            unlinked admin panel. */}
         <Route
-          path="/cvs"
           element={
             <ProtectedRoute>
-              <Cvs />
+              <AppShell />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/jobs"
-          element={
-            <ProtectedRoute>
-              <JobProfiles />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/chat"
-          element={
-            <ProtectedRoute>
-              <Chat />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/interview/setup"
-          element={
-            <ProtectedRoute>
-              <InterviewSetup />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/interview/:id"
-          element={
-            <ProtectedRoute>
-              <InterviewRunner />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/interview/:id/report"
-          element={
-            <ProtectedRoute>
-              <InterviewReport />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/settings/languages"
-          element={
-            <ProtectedRoute>
-              <LanguageSettings />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/progress"
-          element={
-            <ProtectedRoute>
-              <Progress />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/history"
-          element={
-            <ProtectedRoute>
-              <History />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/cv-builder"
-          element={
-            <ProtectedRoute>
-              <CvBuilder />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/skill-gap"
-          element={
-            <ProtectedRoute>
-              <SkillGap />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/english-practice"
-          element={
-            <ProtectedRoute>
-              <EnglishPractice />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <AdminRoute>
-              <Admin />
-            </AdminRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        >
+          <Route path="/cv-builder" element={<CvBuilder />} />
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute>
+                <Admin />
+              </AdminRoute>
+            }
+          />
+        </Route>
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </AuthProvider>
   );

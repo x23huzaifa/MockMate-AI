@@ -10,14 +10,21 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  AUTH_IDENTIFIER_RATE_LIMIT_MAX_HITS,
   AUTH_RATE_LIMIT_MAX_HITS,
   AUTH_RATE_LIMIT_WINDOW_MS,
+  authIdentifierLimiter,
   authLimiter,
   createRateLimiter,
+  INTERVIEW_ANSWER_RATE_LIMIT_MAX_HITS,
+  INTERVIEW_CREATE_RATE_LIMIT_MAX_HITS,
+  interviewAnswerLimiter,
+  interviewCreateLimiter,
   isRateLimited,
   RATE_LIMIT_MAX_HITS,
   RATE_LIMIT_WINDOW_MS,
   recordHit,
+  registerLimiter,
   resetRateLimit,
 } from "./rateLimit.js";
 
@@ -100,5 +107,91 @@ describe("createRateLimiter factory (auth: 10 / 15 min)", () => {
     a.record("k");
     expect(a.isLimited("k")).toBe(true);
     expect(b.isLimited("k")).toBe(false);
+  });
+
+  it("clear(key) forgets only that key (Task 08, M-B10)", () => {
+    const limiter = createRateLimiter(1, 60_000);
+    limiter.record("victim@example.com");
+    limiter.record("other@example.com");
+    expect(limiter.isLimited("victim@example.com")).toBe(true);
+    limiter.clear("victim@example.com");
+    expect(limiter.isLimited("victim@example.com")).toBe(false);
+    expect(limiter.isLimited("other@example.com")).toBe(true);
+  });
+});
+
+describe("Task 08 limiters (H-2, M-B10)", () => {
+  it("interview create: 10/hour per user, quotas independent per user", () => {
+    interviewCreateLimiter.reset();
+    const t = 4_000_000;
+    for (let i = 0; i < INTERVIEW_CREATE_RATE_LIMIT_MAX_HITS; i++) {
+      expect(interviewCreateLimiter.isLimited("interviews:create:1", t + i)).toBe(false);
+      interviewCreateLimiter.record("interviews:create:1", t + i);
+    }
+    expect(interviewCreateLimiter.isLimited("interviews:create:1", t + 10)).toBe(true);
+    expect(interviewCreateLimiter.isLimited("interviews:create:2", t + 10)).toBe(false);
+    interviewCreateLimiter.reset();
+  });
+
+  it("interview answer: 60/hour per user", () => {
+    interviewAnswerLimiter.reset();
+    const t = 5_000_000;
+    for (let i = 0; i < INTERVIEW_ANSWER_RATE_LIMIT_MAX_HITS; i++) {
+      interviewAnswerLimiter.record("interviews:answer:1", t + i);
+    }
+    expect(interviewAnswerLimiter.isLimited("interviews:answer:1", t + 60)).toBe(true);
+    expect(interviewAnswerLimiter.isLimited("interviews:answer:2", t + 60)).toBe(false);
+    interviewAnswerLimiter.reset();
+  });
+
+  it("auth identifier bucket: 20/15 min, independent of the IP bucket", () => {
+    authIdentifierLimiter.reset();
+    authLimiter.reset();
+    const t = 6_000_000;
+    for (let i = 0; i < AUTH_IDENTIFIER_RATE_LIMIT_MAX_HITS; i++) {
+      authIdentifierLimiter.record("login:user@example.com", t + i);
+    }
+    expect(authIdentifierLimiter.isLimited("login:user@example.com", t + 20)).toBe(true);
+    expect(authIdentifierLimiter.isLimited("login:other@example.com", t + 20)).toBe(false);
+    // Filling the identifier bucket does not fill the IP bucket.
+    expect(authLimiter.isLimited("1.2.3.4", t + 20)).toBe(false);
+    authIdentifierLimiter.reset();
+    authLimiter.reset();
+  });
+});
+
+describe("Task 05 (M-B10): register has its own bucket", () => {
+  it("register limiter allows 10/15 min per IP, like login", () => {
+    registerLimiter.reset();
+    const t = 7_000_000;
+    for (let i = 0; i < AUTH_RATE_LIMIT_MAX_HITS; i++) {
+      expect(registerLimiter.isLimited("9.9.9.9", t + i)).toBe(false);
+      registerLimiter.record("9.9.9.9", t + i);
+    }
+    expect(registerLimiter.isLimited("9.9.9.9", t + AUTH_RATE_LIMIT_MAX_HITS)).toBe(
+      true
+    );
+    expect(registerLimiter.retryAfterSeconds("9.9.9.9", t + 10)).toBeGreaterThan(0);
+    registerLimiter.reset();
+  });
+
+  it("login and register buckets are independent — one cannot lock out the other", () => {
+    authLimiter.reset();
+    registerLimiter.reset();
+    const t = 8_000_000;
+    // Fill the LOGIN bucket for this IP completely.
+    for (let i = 0; i < AUTH_RATE_LIMIT_MAX_HITS; i++) {
+      authLimiter.record("9.9.9.9", t + i);
+    }
+    expect(authLimiter.isLimited("9.9.9.9", t + 10)).toBe(true);
+    // Registering from the same IP is untouched.
+    expect(registerLimiter.isLimited("9.9.9.9", t + 10)).toBe(false);
+    // And filling the register bucket leaves login untouched.
+    for (let i = 0; i < AUTH_RATE_LIMIT_MAX_HITS; i++) {
+      registerLimiter.record("9.9.9.9", t + i);
+    }
+    expect(registerLimiter.isLimited("9.9.9.9", t + 10)).toBe(true);
+    authLimiter.reset();
+    registerLimiter.reset();
   });
 });

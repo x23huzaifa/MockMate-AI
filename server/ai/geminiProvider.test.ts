@@ -9,7 +9,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   GeminiAnswerEvaluator,
   GeminiQuestionProvider,
-  untrustedBlock,
   type GeminiClientLike,
 } from "./geminiProvider.js";
 import {
@@ -19,6 +18,7 @@ import {
   AIResponseError,
 } from "./errors.js";
 import { TemplateQuestionProvider } from "./templateProvider.js";
+import { DEFAULT_COMMUNICATION_PROFILE } from "../lib/communicationProfile.js";
 
 const KEY = "test-key";
 
@@ -56,11 +56,15 @@ const QUESTION_JSON = JSON.stringify({
   ],
 });
 
-const EVAL_JSON = JSON.stringify({
-  scores: { relevance: 4, depth: 3, clarity: 5, structure: 4 },
-  feedbackText: "Good answer.",
-  strengths: ["clear examples"],
-  improvements: ["add metrics"],
+const RUBRIC_JSON = JSON.stringify({
+  semanticScore: 8,
+  technicalAccuracy: "Correct scope explanation.",
+  missingConcepts: ["example"],
+  communicationFeedback: "Clear.",
+  improvementSuggestions: "Add an example.",
+  suggestedAnswer: "A closure remembers its lexical scope.",
+  shouldCompleteSession: false,
+  adaptiveFollowUpQuestion: "Show a closure in code.",
 });
 
 describe("GeminiQuestionProvider", () => {
@@ -203,18 +207,45 @@ describe("GeminiQuestionProvider", () => {
     });
     expect(lastPrompt(client)).toContain("Urdu");
   });
+
+  // Batch F: the communication profile shapes question phrasing — and
+  // adds nothing for the default profile.
+  it("adds a style line for a non-default communication profile", async () => {
+    const client = fakeClient(QUESTION_JSON);
+    const p = new GeminiQuestionProvider({ apiKey: KEY, client });
+    await p.generateQuestions({
+      jobTitle: "x",
+      requiredSkills: [],
+      cvSkills: [],
+      count: 2,
+      communicationProfile: {
+        ...DEFAULT_COMMUNICATION_PROFILE,
+        tone: "formal",
+        responseLength: "short",
+      },
+    });
+    const prompt = lastPrompt(client);
+    expect(prompt).toContain("Phrase questions in a formal tone.");
+    expect(prompt).toContain("Keep each question short and direct.");
+  });
+
+  it("adds no style line for the default communication profile", async () => {
+    const client = fakeClient(QUESTION_JSON);
+    const p = new GeminiQuestionProvider({ apiKey: KEY, client });
+    await p.generateQuestions({
+      jobTitle: "x",
+      requiredSkills: [],
+      cvSkills: [],
+      count: 2,
+      communicationProfile: DEFAULT_COMMUNICATION_PROFILE,
+    });
+    expect(lastPrompt(client)).not.toContain("Phrase questions in a");
+  });
 });
 
 describe("GeminiAnswerEvaluator", () => {
-  it("clamps out-of-range scores to 1–5 and averages them", async () => {
-    const client = fakeClient(
-      JSON.stringify({
-        scores: { relevance: 0, depth: 7, clarity: 3, structure: 3 },
-        feedbackText: "ok",
-        strengths: [],
-        improvements: [],
-      })
-    );
+  it("maps the rubric semanticScore onto the legacy dimensions", async () => {
+    const client = fakeClient(RUBRIC_JSON);
     const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
     const r = await e.evaluate({
       question: "Q",
@@ -222,17 +253,25 @@ describe("GeminiAnswerEvaluator", () => {
       answerText: "A",
       rubricHints: [],
     });
-    expect(r.scores).toEqual({ relevance: 1, depth: 5, clarity: 3, structure: 3 });
-    expect(r.overallScore).toBe(3);
+    expect(r.scores).toMatchObject({
+      relevance: 4,
+      depth: 4,
+      clarity: 4,
+      structure: 4,
+      semanticScore: 8,
+      isAiGenerated: true,
+    });
+    expect(r.overallScore).toBe(4);
+    expect(r.rubric?.semanticScore).toBe(8);
+    expect(r.shouldCompleteSession).toBe(false);
+    expect(r.adaptiveFollowUpQuestion).toBe("Show a closure in code.");
   });
 
   it("rounds the overall score to 2 decimals", async () => {
     const client = fakeClient(
       JSON.stringify({
-        scores: { relevance: 4, depth: 4, clarity: 4, structure: 5 },
-        feedbackText: "ok",
-        strengths: [],
-        improvements: [],
+        ...JSON.parse(RUBRIC_JSON),
+        semanticScore: 9,
       })
     );
     const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
@@ -242,17 +281,27 @@ describe("GeminiAnswerEvaluator", () => {
       answerText: "A",
       rubricHints: [],
     });
-    expect(r.overallScore).toBe(4.25);
+    expect(r.overallScore).toBe(4.5);
   });
 
-  it("throws AIResponseError when a dimension is missing", async () => {
-    const client = fakeClient(
-      JSON.stringify({
-        scores: { relevance: 4, depth: 4, clarity: 4 },
-        feedbackText: "ok",
-        strengths: [],
-        improvements: [],
+  it("throws AIResponseError when a rubric field is missing", async () => {
+    const broken = JSON.parse(RUBRIC_JSON) as Record<string, unknown>;
+    delete broken.shouldCompleteSession;
+    const client = fakeClient(JSON.stringify(broken));
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    await expect(
+      e.evaluate({
+        question: "Q",
+        category: "technical",
+        answerText: "A",
+        rubricHints: [],
       })
+    ).rejects.toBeInstanceOf(AIResponseError);
+  });
+
+  it("throws AIResponseError on an out-of-range semanticScore", async () => {
+    const client = fakeClient(
+      JSON.stringify({ ...JSON.parse(RUBRIC_JSON), semanticScore: 0 })
     );
     const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
     await expect(
@@ -266,7 +315,7 @@ describe("GeminiAnswerEvaluator", () => {
   });
 
   it("wraps the answer as untrusted data", async () => {
-    const client = fakeClient(EVAL_JSON);
+    const client = fakeClient(RUBRIC_JSON);
     const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
     await e.evaluate({
       question: "Q",
@@ -279,6 +328,204 @@ describe("GeminiAnswerEvaluator", () => {
     expect(prompt.indexOf("pwned")).toBeGreaterThan(
       prompt.indexOf("<<<UNTRUSTED DATA")
     );
+  });
+
+  it("evaluateTurn returns the merged rubric and decision", async () => {
+    const client = fakeClient(RUBRIC_JSON);
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    const r = await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+    });
+    expect(r.semanticScore).toBe(8);
+    expect(r.shouldCompleteSession).toBe(false);
+    expect(r.adaptiveFollowUpQuestion).toBe("Show a closure in code.");
+  });
+
+  // Batch F: memory travels as a delimited untrusted block; the profile
+  // shapes the feedback fields via the system instruction.
+  it("includes memory as a delimited untrusted block when given", async () => {
+    const client = fakeClient(RUBRIC_JSON);
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+      memoryContext: "Things the user asked MockMate to remember:\n- [goal] Frontend role: practising for frontend interviews.",
+    });
+    const prompt = lastPrompt(client);
+    expect(prompt).toContain("<<<UNTRUSTED DATA — USER MEMORY");
+    expect(prompt).toContain("Frontend role");
+    expect(prompt).toContain("<<<END UNTRUSTED DATA — USER MEMORY>>>");
+  });
+
+  it("omits the memory block when there is nothing to remember", async () => {
+    const client = fakeClient(RUBRIC_JSON);
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+    });
+    expect(lastPrompt(client)).not.toContain("USER MEMORY");
+  });
+
+  it("adds the communication style to the system instruction", async () => {
+    const client = fakeClient(RUBRIC_JSON);
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+      communicationProfile: {
+        ...DEFAULT_COMMUNICATION_PROFILE,
+        tone: "encouraging",
+        responseLength: "short",
+      },
+    });
+    const fn = client.models.generateContent as ReturnType<typeof vi.fn>;
+    const systemInstruction = String(
+      fn.mock.calls[0]?.[0]?.config?.systemInstruction ?? ""
+    );
+    expect(systemInstruction).toContain("COMMUNICATION STYLE");
+    expect(systemInstruction).toContain("encouraging tone");
+    expect(systemInstruction).toContain("short and to the point");
+  });
+
+  it("adds no style to the system instruction for the default profile", async () => {
+    const client = fakeClient(RUBRIC_JSON);
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+      communicationProfile: DEFAULT_COMMUNICATION_PROFILE,
+    });
+    const fn = client.models.generateContent as ReturnType<typeof vi.fn>;
+    const systemInstruction = String(
+      fn.mock.calls[0]?.[0]?.config?.systemInstruction ?? ""
+    );
+    expect(systemInstruction).not.toContain("COMMUNICATION STYLE");
+  });
+
+  // --- Task 05 (L-3): caps on model-controlled rubric strings ---------
+  it("caps the adaptive follow-up question at 500 chars", async () => {
+    const client = fakeClient(
+      JSON.stringify({
+        ...JSON.parse(RUBRIC_JSON),
+        adaptiveFollowUpQuestion: "Q? ".repeat(300),
+      })
+    );
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    const r = await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+    });
+    expect(r.adaptiveFollowUpQuestion.length).toBe(500);
+  });
+
+  it("a completing response still normalizes the follow-up to empty", async () => {
+    const client = fakeClient(
+      JSON.stringify({
+        ...JSON.parse(RUBRIC_JSON),
+        shouldCompleteSession: true,
+        adaptiveFollowUpQuestion: "Q? ".repeat(300),
+      })
+    );
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    const r = await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+    });
+    expect(r.adaptiveFollowUpQuestion).toBe("");
+  });
+
+  it("caps rubric string fields at 2000 chars", async () => {
+    const client = fakeClient(
+      JSON.stringify({
+        ...JSON.parse(RUBRIC_JSON),
+        technicalAccuracy: "x".repeat(5000),
+        suggestedAnswer: "y".repeat(3000),
+      })
+    );
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    const r = await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+    });
+    expect(r.technicalAccuracy.length).toBe(2000);
+    expect(r.suggestedAnswer.length).toBe(2000);
+  });
+
+  it("caps missingConcepts at 20 items of 200 chars", async () => {
+    const client = fakeClient(
+      JSON.stringify({
+        ...JSON.parse(RUBRIC_JSON),
+        missingConcepts: Array.from(
+          { length: 30 },
+          (_, i) => `concept-${i}-`.padEnd(250, "z")
+        ),
+      })
+    );
+    const e = new GeminiAnswerEvaluator({ apiKey: KEY, client });
+    const r = await e.evaluateTurn({
+      question: "Q",
+      category: "technical",
+      answerText: "A",
+      rubricHints: [],
+      jobRole: "Dev",
+      skillsMatrix: "Skills: JS",
+      truncatedHistory: [],
+      sessionMetrics: "Answered 0 of 5.",
+    });
+    expect(r.missingConcepts).toHaveLength(20);
+    for (const c of r.missingConcepts) {
+      expect(c.length).toBeLessThanOrEqual(200);
+    }
   });
 });
 

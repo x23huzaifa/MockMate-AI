@@ -49,7 +49,7 @@ describe("resolveAiConfig", () => {
     const c = resolveAiConfig();
     expect(c.provider).toBe("template");
     expect(c.apiKey).toBeNull();
-    expect(c.model).toBe("gemini-3.8-flash"); // 2.5-flash deprecated for new keys (verified 2026-10-12)
+    expect(c.model).toBe("gemini-3.5-flash"); // 3.8-flash 503 "high demand" on the laptop (2026-11-22)
     expect(c.mode).toBe("auto");
   });
 

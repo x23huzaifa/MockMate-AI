@@ -1,1 +1,1 @@
-{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","noEmit":false,"outDir":"dist-server","rootDir":"."},"extends":"./tsconfig.json","include":["server","drizzle"]}
+{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext","noEmit":false,"outDir":"dist-server","rootDir":"."},"exclude":["**/*.test.ts"],"extends":"./tsconfig.json","include":["server","drizzle"]}

@@ -9,11 +9,14 @@
 import { describe, expect, it } from "vitest";
 import {
   SKILL_GAP_DISCLAIMER,
+  buildAnalysisResults,
   compareSkills,
   normalizeSkills,
   ownsJobProfile,
+  parseCvIds,
   practiceQuestionsFor,
   templateWeeklyPlan,
+  toPublicAnalysis,
   validateAnalyzeInput,
 } from "./skillGap.js";
 
@@ -101,5 +104,94 @@ describe("ownsJobProfile", () => {
 describe("SKILL_GAP_DISCLAIMER", () => {
   it("says absence is not proof of lacking the skill", () => {
     expect(SKILL_GAP_DISCLAIMER).toMatch(/does not mean you lack/i);
+  });
+});
+
+describe("parseCvIds (Task 05, M-B22)", () => {
+  it("accepts numbers and numeric strings, deduping", () => {
+    expect(parseCvIds([3, "5", 3])).toEqual({ ok: true, value: [3, 5] });
+  });
+  it("accepts an empty array (means: no CVs)", () => {
+    expect(parseCvIds([])).toEqual({ ok: true, value: [] });
+  });
+  it("rejects non-arrays, junk ids, and over-long lists", () => {
+    expect(parseCvIds("3").ok).toBe(false);
+    expect(parseCvIds([0]).ok).toBe(false);
+    expect(parseCvIds([-1]).ok).toBe(false);
+    expect(parseCvIds([1.5]).ok).toBe(false);
+    expect(parseCvIds(["abc"]).ok).toBe(false);
+    expect(parseCvIds(Array.from({ length: 21 }, (_, i) => i + 1)).ok).toBe(
+      false
+    );
+  });
+});
+
+describe("validateAnalyzeInput with cvIds (Task 05, M-B22)", () => {
+  it("accepts cvIds alongside a role + skills", () => {
+    const r = validateAnalyzeInput({
+      targetRole: "Dev",
+      requiredSkills: ["React"],
+      cvIds: [1, 2],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.value?.cvIds).toEqual([1, 2]);
+  });
+  it("leaves cvIds undefined when absent (default: all CVs)", () => {
+    const r = validateAnalyzeInput({
+      targetRole: "Dev",
+      requiredSkills: ["React"],
+    });
+    expect(r.ok).toBe(true);
+    expect(r.value?.cvIds).toBeUndefined();
+  });
+  it("rejects bad cvIds", () => {
+    expect(
+      validateAnalyzeInput({
+        targetRole: "Dev",
+        requiredSkills: ["React"],
+        cvIds: [0],
+      }).ok
+    ).toBe(false);
+    expect(
+      validateAnalyzeInput({
+        targetRole: "Dev",
+        requiredSkills: ["React"],
+        cvIds: "1",
+      }).ok
+    ).toBe(false);
+  });
+});
+
+describe("buildAnalysisResults + toPublicAnalysis (Task 05, M-B22)", () => {
+  it("round-trips through JSON (the stored shape)", () => {
+    const results = buildAnalysisResults({
+      targetRole: "Frontend Developer",
+      comparison: [
+        { skill: "React", status: "demonstrated" },
+        { skill: "Docker", status: "missing" },
+      ],
+      practiceQuestions: { Docker: ["Explain Docker in your own words."] },
+      weeklyPlan: [{ week: 1, focus: "Docker", actions: ["Study Docker."] }],
+      planProvider: "template",
+    });
+    expect(results.targetRole).toBe("Frontend Developer");
+    expect(results.disclaimer).toMatch(/does not mean you lack/i);
+    expect(results.practiceQuestionsNote).toMatch(/template-generated/i);
+    const parsed = JSON.parse(JSON.stringify(results)) as typeof results;
+    expect(parsed).toEqual(results);
+    const pub = toPublicAnalysis({
+      id: 7,
+      jobProfileId: 3,
+      cvIds: [1, 2],
+      results: parsed,
+      createdAt: new Date("2026-11-17T10:00:00.000Z"),
+    });
+    expect(pub).toEqual({
+      id: 7,
+      jobProfileId: 3,
+      cvIds: [1, 2],
+      results: parsed,
+      createdAt: "2026-11-17T10:00:00.000Z",
+    });
   });
 });

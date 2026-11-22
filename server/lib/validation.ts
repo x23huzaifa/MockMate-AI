@@ -32,6 +32,15 @@ export function validatePassword(password: unknown): string | null {
   if (typeof password !== "string" || password.length < 8) {
     return "Password must be at least 8 characters long.";
   }
+  // Task 05 (M-B13): bcrypt silently truncates passwords at 72 bytes,
+  // so a 100-character password's tail would be ignored — the user
+  // would believe their full password protects the account when only
+  // the first 72 bytes do. Reject anything over 72 bytes (measured in
+  // UTF-8 bytes, not characters, because bcrypt counts bytes) with a
+  // clear error instead of silently truncating.
+  if (Buffer.byteLength(password, "utf8") > 72) {
+    return "Password must be at most 72 bytes long.";
+  }
   return null;
 }
 
@@ -39,7 +48,21 @@ export function validateRegisterInput(body: unknown): string | null {
   if (typeof body !== "object" || body === null) {
     return "Invalid request body.";
   }
-  const { name, email, password } = body as Record<string, unknown>;
+  // Task 08 (C-3): privilege escalation via the request body. Registration
+  // NEVER grants a role — every public registration creates an ordinary
+  // user. A body that tries to set role / isAdmin / admin is rejected
+  // outright (not silently ignored), so a client cannot mistake a
+  // stripped field for a granted one.
+  const record = body as Record<string, unknown>;
+  if (
+    "role" in record ||
+    "isAdmin" in record ||
+    "admin" in record ||
+    "is_admin" in record
+  ) {
+    return "Role cannot be set during registration.";
+  }
+  const { name, email, password } = record;
   return (
     validateName(name) ??
     validateEmail(email) ??

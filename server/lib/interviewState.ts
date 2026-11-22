@@ -51,6 +51,23 @@ export class StateError extends Error {
   }
 }
 
+/**
+ * Task 05 (L-4): the DB row moved underneath the caller — the guarded
+ * `UPDATE … WHERE id = ? AND status = ?` matched zero rows. A subclass
+ * of StateError, so routes map it to 409 exactly like an illegal move,
+ * but with a message that says what actually happened (reload + retry)
+ * instead of blaming the transition itself.
+ */
+export class StaleStateError extends StateError {
+  constructor(from: string, to: string) {
+    super(from, to);
+    this.name = "StaleStateError";
+    this.message =
+      `Interview session changed state before this transition could apply ` +
+      `(${from} → ${to}); please reload and retry.`;
+  }
+}
+
 const TRANSITIONS: Record<InterviewStatus, InterviewStatus[]> = {
   created: ["asking", "paused", "interrupted", "failed"],
   asking: ["awaiting_answer", "paused", "interrupted", "failed"],

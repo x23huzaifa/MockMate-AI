@@ -4,10 +4,10 @@
  * Runs requireAuth first (401 on missing/invalid session), then requires
  * `req.user.role === "admin"` — anything else gets 403 { error: "Forbidden" }.
  *
- * NOTE on role freshness: the role comes from the signed JWT, so a role
- * change takes effect on the target user's NEXT login (their current token
- * still carries the old role). Documented in ARCHITECTURE.md — a deliberate
- * tradeoff of stateless sessions, not a bug.
+ * Task 08 (H-1): requireAuth now loads the CURRENT role from the database
+ * and checks the tokenVersion, so a demoted admin loses admin access on
+ * their very next request. The stale-JWT tradeoff documented here before
+ * (role changes took effect only on next login) no longer applies.
  */
 import type { NextFunction, Request, Response } from "express";
 import { requireAuth } from "./requireAuth.js";

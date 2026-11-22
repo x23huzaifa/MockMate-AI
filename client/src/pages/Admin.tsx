@@ -10,15 +10,48 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { api, languageLabel, statusLabel } from "../lib/api";
-import {
-  card,
-  errorBox,
-  input,
-  link,
-  pageWrap,
-  successBox,
-  title,
-} from "./styles";
+import ConfirmModal from "../components/ConfirmModal";
+import { useTheme } from "./theme";
+import type { ThemeStyles } from "./theme";
+
+/**
+ * Batch B: theme-aware styles (was `./styles`, light-only). Restyle
+ * only — all four tabs, `role="tablist"` / `aria-label="Admin sections"`
+ * semantics, tables and handlers are unchanged.
+ */
+const titleStyle = (s: ThemeStyles): React.CSSProperties => ({
+  margin: "0 0 0.4rem",
+  fontSize: "1.6rem",
+  color: s.tokens.text,
+});
+
+const errorBoxStyle = (s: ThemeStyles): React.CSSProperties => ({
+  marginTop: "1rem",
+  padding: "0.7rem 0.9rem",
+  borderRadius: 8,
+  background: s.theme === "dark" ? "#450A0A" : "#FEF2F2",
+  color: s.theme === "dark" ? "#FCA5A5" : "#991B1B",
+  fontSize: "0.9rem",
+});
+
+const successBoxStyle = (s: ThemeStyles): React.CSSProperties => ({
+  marginTop: "1rem",
+  padding: "0.7rem 0.9rem",
+  borderRadius: 8,
+  background: s.theme === "dark" ? "#052E16" : "#F0FDF4",
+  color: s.theme === "dark" ? "#86EFAC" : "#166534",
+  fontSize: "0.9rem",
+});
+
+const linkStyle = (s: ThemeStyles): React.CSSProperties => ({
+  color: s.tokens.link,
+  fontWeight: 600,
+});
+
+/** Green for the "reviewed" contact status. */
+const reviewedStyle = (s: ThemeStyles): React.CSSProperties => ({
+  color: s.theme === "dark" ? "#86EFAC" : "#047857",
+});
 
 type Tab = "users" | "sessions" | "contact" | "audit";
 
@@ -64,76 +97,76 @@ interface AuditLog {
   createdAt: string;
 }
 
-const tabBar: React.CSSProperties = {
+const tabBarStyle = (_s: ThemeStyles): React.CSSProperties => ({
   display: "flex",
   gap: "0.5rem",
   margin: "1.25rem 0",
   flexWrap: "wrap",
-};
+});
 
-const tabButton = (active: boolean): React.CSSProperties => ({
+const tabButtonStyle = (s: ThemeStyles, active: boolean): React.CSSProperties => ({
   padding: "0.5rem 1rem",
   borderRadius: 8,
   fontSize: "0.9rem",
   fontWeight: 700,
   cursor: "pointer",
   fontFamily: "inherit",
-  background: active ? "#4F7CFF" : "#ffffff",
-  color: active ? "#ffffff" : "#182033",
-  border: active ? "none" : "1px solid #cbd5e1",
+  background: active ? s.tokens.accent : s.tokens.card,
+  color: active ? "#ffffff" : s.tokens.text,
+  border: active ? "none" : `1px solid ${s.tokens.borderStrong}`,
 });
 
-const table: React.CSSProperties = {
+const tableStyle = (_s: ThemeStyles): React.CSSProperties => ({
   width: "100%",
   borderCollapse: "collapse",
   fontSize: "0.88rem",
   marginTop: "0.75rem",
-};
+});
 
-const th: React.CSSProperties = {
+const thStyle = (s: ThemeStyles): React.CSSProperties => ({
   textAlign: "left",
   padding: "0.5rem",
-  borderBottom: "2px solid #eef1f6",
-  color: "#64748B",
+  borderBottom: `2px solid ${s.tokens.border}`,
+  color: s.tokens.textSecondary,
   fontSize: "0.78rem",
   textTransform: "uppercase",
   letterSpacing: "0.04em",
-};
+});
 
-const td: React.CSSProperties = {
+const tdStyle = (s: ThemeStyles): React.CSSProperties => ({
   padding: "0.55rem 0.5rem",
-  borderBottom: "1px solid #eef1f6",
+  borderBottom: `1px solid ${s.tokens.border}`,
   verticalAlign: "top",
-};
+});
 
-const smallButton: React.CSSProperties = {
+const smallButtonStyle = (s: ThemeStyles): React.CSSProperties => ({
   padding: "0.35rem 0.7rem",
   fontSize: "0.82rem",
   fontWeight: 700,
   borderRadius: 6,
-  border: "1px solid #cbd5e1",
-  background: "#ffffff",
-  color: "#182033",
+  border: `1px solid ${s.tokens.borderStrong}`,
+  background: s.tokens.card,
+  color: s.tokens.text,
   cursor: "pointer",
   fontFamily: "inherit",
   marginRight: "0.4rem",
-};
+});
 
-const primarySmall: React.CSSProperties = {
-  ...smallButton,
-  background: "#4F7CFF",
+const primarySmallStyle = (s: ThemeStyles): React.CSSProperties => ({
+  ...smallButtonStyle(s),
+  background: s.tokens.accent,
   border: "none",
   color: "#ffffff",
-};
+});
 
-const pager: React.CSSProperties = {
+const pagerStyle = (s: ThemeStyles): React.CSSProperties => ({
   display: "flex",
   alignItems: "center",
   gap: "0.75rem",
   marginTop: "1rem",
   fontSize: "0.9rem",
-  color: "#64748B",
-};
+  color: s.tokens.textSecondary,
+});
 
 function Pager({
   page,
@@ -146,6 +179,9 @@ function Pager({
   limit: number;
   onPage: (page: number) => void;
 }) {
+  const { styles } = useTheme();
+  const pager = pagerStyle(styles);
+  const smallButton = smallButtonStyle(styles);
   const pages = Math.max(1, Math.ceil(total / limit));
   return (
     <div style={pager}>
@@ -173,6 +209,14 @@ function Pager({
 }
 
 function UsersTab() {
+  const { styles, tokens } = useTheme();
+  const table = tableStyle(styles);
+  const th = thStyle(styles);
+  const td = tdStyle(styles);
+  const input = styles.input;
+  const errorBox = errorBoxStyle(styles);
+  const successBox = successBoxStyle(styles);
+  const primarySmall = primarySmallStyle(styles);
   const { user } = useAuth();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [page, setPage] = useState(1);
@@ -180,6 +224,9 @@ function UsersTab() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [roles, setRoles] = useState<Record<number, string>>({});
+  // M-B27: the demote confirmation is an in-app modal, not
+  // window.confirm — the pending user waits here until confirmed.
+  const [pendingDemote, setPendingDemote] = useState<AdminUser | null>(null);
   const limit = 20;
 
   const load = useCallback(async (p: number) => {
@@ -211,12 +258,18 @@ function UsersTab() {
     if (!newRole || newRole === u.role) return;
     setError(null);
     setNotice(null);
-    if (
-      newRole === "user" &&
-      !window.confirm(`Demote ${u.email} from admin to user?`)
-    ) {
+    // M-B27: demoting an admin is destructive — ask in the modal
+    // instead of window.confirm. The PATCH runs only from onConfirm.
+    if (newRole === "user") {
+      setPendingDemote(u);
       return;
     }
+    await performSaveRole(u);
+  }
+
+  async function performSaveRole(u: AdminUser) {
+    const newRole = roles[u.id];
+    if (!newRole || newRole === u.role) return;
     try {
       const data = await api<{ user: AdminUser }>(
         `/api/v1/admin/users/${u.id}/role`,
@@ -235,6 +288,22 @@ function UsersTab() {
     <div>
       {error && <div style={errorBox}>{error}</div>}
       {notice && <div style={successBox}>{notice}</div>}
+      <ConfirmModal
+        open={pendingDemote !== null}
+        title="Demote admin?"
+        message={
+          pendingDemote
+            ? `Demote ${pendingDemote.email} from admin to user?`
+            : ""
+        }
+        confirmLabel="Demote"
+        onConfirm={() => {
+          const u = pendingDemote;
+          setPendingDemote(null);
+          if (u) void performSaveRole(u);
+        }}
+        onCancel={() => setPendingDemote(null)}
+      />
       <table style={table}>
         <thead>
           <tr>
@@ -252,7 +321,7 @@ function UsersTab() {
               <td style={td}>
                 {u.email}
                 {user && u.id === user.id && (
-                  <span style={{ color: "#64748B" }}> (you)</span>
+                  <span style={{ color: tokens.textSecondary }}> (you)</span>
                 )}
               </td>
               <td style={td}>
@@ -289,6 +358,13 @@ function UsersTab() {
 }
 
 function SessionsTab() {
+  const { styles, tokens } = useTheme();
+  const table = tableStyle(styles);
+  const th = thStyle(styles);
+  const td = tdStyle(styles);
+  const input = styles.input;
+  const errorBox = errorBoxStyle(styles);
+  const primarySmall = primarySmallStyle(styles);
   const [sessions, setSessions] = useState<AdminSession[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -334,7 +410,7 @@ function SessionsTab() {
 
   return (
     <div>
-      <p style={{ fontSize: "0.85rem", color: "#64748B", margin: "0 0 0.5rem" }}>
+      <p style={{ fontSize: "0.85rem", color: tokens.textSecondary, margin: "0 0 0.5rem" }}>
         Metadata only — transcripts and CV contents are never shown here
         (privacy rule).
       </p>
@@ -388,7 +464,7 @@ function SessionsTab() {
               <td style={td}>#{s.id}</td>
               <td style={td}>
                 {s.userEmail}
-                <div style={{ color: "#64748B", fontSize: "0.78rem" }}>
+                <div style={{ color: tokens.textSecondary, fontSize: "0.78rem" }}>
                   id {s.userId}
                 </div>
               </td>
@@ -406,7 +482,7 @@ function SessionsTab() {
         </tbody>
       </table>
       {sessions.length === 0 && !error && (
-        <p style={{ color: "#64748B", fontSize: "0.9rem" }}>No sessions found.</p>
+        <p style={{ color: tokens.textSecondary, fontSize: "0.9rem" }}>No sessions found.</p>
       )}
       <Pager page={page} total={total} limit={limit} onPage={(p) => void load(p)} />
     </div>
@@ -414,6 +490,11 @@ function SessionsTab() {
 }
 
 function ContactTab() {
+  const { styles, tokens } = useTheme();
+  const input = styles.input;
+  const errorBox = errorBoxStyle(styles);
+  const smallButton = smallButtonStyle(styles);
+  const reviewed = reviewedStyle(styles);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -485,7 +566,7 @@ function ContactTab() {
         <div
           key={m.id}
           style={{
-            border: "1px solid #eef1f6",
+            border: `1px solid ${tokens.border}`,
             borderRadius: 12,
             padding: "0.9rem 1rem",
             marginTop: "0.75rem",
@@ -500,7 +581,7 @@ function ContactTab() {
             }}
           >
             <strong>
-              {m.name} <span style={{ color: "#64748B" }}>· {m.email}</span>
+              {m.name} <span style={{ color: tokens.textSecondary }}>· {m.email}</span>
             </strong>
             <span
               style={{
@@ -510,17 +591,17 @@ function ContactTab() {
                 letterSpacing: "0.05em",
                 color:
                   m.status === "new"
-                    ? "#4F7CFF"
+                    ? tokens.accent
                     : m.status === "reviewed"
-                      ? "#047857"
-                      : "#64748B",
+                      ? reviewed.color
+                      : tokens.textSecondary,
               }}
             >
               {m.status}
             </span>
           </div>
           <p style={{ fontSize: "0.92rem", margin: "0.5rem 0" }}>{m.message}</p>
-          <div style={{ color: "#64748B", fontSize: "0.8rem" }}>
+          <div style={{ color: tokens.textSecondary, fontSize: "0.8rem" }}>
             {new Date(m.createdAt).toLocaleString()}
           </div>
           <div style={{ marginTop: "0.5rem" }}>
@@ -555,7 +636,7 @@ function ContactTab() {
         </div>
       ))}
       {messages.length === 0 && !error && (
-        <p style={{ color: "#64748B", fontSize: "0.9rem" }}>No messages.</p>
+        <p style={{ color: tokens.textSecondary, fontSize: "0.9rem" }}>No messages.</p>
       )}
       <Pager page={page} total={total} limit={limit} onPage={(p) => void load(p)} />
     </div>
@@ -563,6 +644,13 @@ function ContactTab() {
 }
 
 function AuditTab() {
+  const { styles, tokens } = useTheme();
+  const table = tableStyle(styles);
+  const th = thStyle(styles);
+  const td = tdStyle(styles);
+  const input = styles.input;
+  const errorBox = errorBoxStyle(styles);
+  const primarySmall = primarySmallStyle(styles);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -647,7 +735,7 @@ function AuditTab() {
         </tbody>
       </table>
       {logs.length === 0 && !error && (
-        <p style={{ color: "#64748B", fontSize: "0.9rem" }}>No audit entries.</p>
+        <p style={{ color: tokens.textSecondary, fontSize: "0.9rem" }}>No audit entries.</p>
       )}
       <Pager page={page} total={total} limit={limit} onPage={(p) => void load(p)} />
     </div>
@@ -662,6 +750,20 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ];
 
 export default function Admin() {
+  const { styles } = useTheme();
+  const pageWrap = styles.pageWrap;
+  const card = {
+    ...styles.card,
+    maxWidth: 860,
+    margin: "10vh auto",
+    padding: "2.5rem",
+    lineHeight: 1.6,
+    color: styles.tokens.text,
+  };
+  const title = titleStyle(styles);
+  const link = linkStyle(styles);
+  const tabBar = tabBarStyle(styles);
+  const tabButton = (active: boolean) => tabButtonStyle(styles, active);
   const [tab, setTab] = useState<Tab>("users");
 
   return (
@@ -700,11 +802,23 @@ export default function Admin() {
 
 /** Shown by AdminRoute in App.tsx when a signed-in non-admin visits /admin. */
 export function NotAuthorized() {
+  const { styles, tokens } = useTheme();
+  const pageWrap = styles.pageWrap;
+  const card = {
+    ...styles.card,
+    maxWidth: 440,
+    margin: "10vh auto",
+    padding: "2.5rem",
+    lineHeight: 1.6,
+    color: tokens.text,
+  };
+  const title = titleStyle(styles);
+  const link = linkStyle(styles);
   return (
     <div style={pageWrap}>
-      <main style={{ ...card, maxWidth: 440, textAlign: "center" }}>
+      <main style={{ ...card, textAlign: "center" }}>
         <h1 style={title}>Not authorized</h1>
-        <p style={{ color: "#64748B" }}>
+        <p style={{ color: tokens.textSecondary }}>
           This area is for administrators only.
         </p>
         <p>

@@ -112,8 +112,47 @@ export function mapGeminiError(err: unknown): AIError {
     msg.includes("permission_denied")
   ) {
     return new AIConfigError(
-      "Gemini rejected the API key. Check GEMINI_API_KEY (see AI_SETUP.md)."
+      "Gemini rejected the API key. Check GEMINI_API_KEY (see README.md)."
     );
   }
-  return new AIResponseError(`Gemini request failed: ${messageOf(err)}`);
+  // Task 10 (issue #4): a 404 means the MODEL does not exist for this
+  // key/project (e.g. a renamed or retired model id) — that is a
+  // configuration problem, not an "unusable reply". Before this, a 404
+  // fell through to AIResponseError and the chat page showed the
+  // misleading "The AI gave an unusable reply. Please try again."
+  if (
+    status === 404 ||
+    msg.includes("not_found") ||
+    msg.includes("not found") ||
+    msg.includes("is not found")
+  ) {
+    return new AIConfigError(
+      "Gemini could not find the configured model. Check GEMINI_MODEL in .env (see README.md)."
+    );
+  }
+  // Task 05 (L-6): the AIResponseError message is FIXED — it must never
+  // embed the raw upstream error text. The old code interpolated the SDK
+  // message (`Gemini request failed: ${messageOf(err)}`), which could
+  // carry API internals / request details into a client-visible error
+  // (chat.ts and interviews.ts log err.message, and fallbacks surface
+  // it). The raw text is kept server-side only, under the structured
+  // `upstreamError` field below, so the PC terminal still shows WHY
+  // Gemini failed while clients see only the fixed message.
+  const busy =
+    status === 503 ||
+    msg.includes("unavailable") ||
+    msg.includes("overloaded") ||
+    msg.includes("high demand");
+  console.error(
+    "[ai] Gemini request failed (upstream detail, server-side only):",
+    JSON.stringify({
+      upstreamStatus: status,
+      upstreamError: messageOf(err),
+    })
+  );
+  // Fix 2026-11-22: a busy model gets its own fixed, plain message.
+  if (busy) {
+    return new AIResponseError("Gemini is busy right now (high demand).");
+  }
+  return new AIResponseError("Gemini request failed.");
 }

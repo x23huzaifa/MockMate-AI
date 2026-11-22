@@ -11,7 +11,7 @@
  */
 import { Router } from "express";
 import type { Request } from "express";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { db } from "../../drizzle/db.js";
 import {
@@ -26,6 +26,7 @@ import {
 import { requireAdmin } from "../middleware/requireAdmin.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { logAudit } from "../lib/audit.js";
+import { createNotification } from "../lib/notifications.js";
 import { parsePagination, validateRoleChange } from "../lib/adminGuards.js";
 import { isInterviewStatus } from "../lib/interviewState.js";
 
@@ -146,11 +147,28 @@ router.patch(
       return;
     }
 
-    await db.update(users).set({ role: newRole }).where(eq(users.id, targetId));
+    // Task 08 (H-1): a role change bumps tokenVersion, invalidating every
+    // token the target user already holds. A demoted admin therefore loses
+    // admin access on their very next request — their old token, even one
+    // still carrying role "admin", is rejected by requireAuth.
+    await db
+      .update(users)
+      .set({ role: newRole, tokenVersion: sql`${users.tokenVersion} + 1` })
+      .where(eq(users.id, targetId));
     await logAudit(actorId, "admin.user.role_changed", "user", targetId, {
       from: target.role,
       to: newRole,
     });
+    // Task 05 (H-10): tell the user their role changed. Best effort —
+    // a notification failure must never fail the role change. (The
+    // tokenVersion bump above also invalidates their current session,
+    // so they see this on their next login.)
+    await createNotification(db, {
+      userId: targetId,
+      type: "role_changed",
+      title: "Your role was changed",
+      body: `An administrator changed your MockMate role to "${newRole}".`,
+    }).catch(() => undefined);
     res.status(200).json({ user: toPublicUser({ ...target, role: newRole }) });
   })
 );

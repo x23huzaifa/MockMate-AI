@@ -25,13 +25,15 @@
  */
 import { Router } from "express";
 import type { Request } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../drizzle/db.js";
 import {
   cvs,
   interviewSessions,
   jobProfiles,
+  skillGapAnalyses,
   type JobProfile,
+  type SkillGapAnalysisResults,
 } from "../../drizzle/schema.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
@@ -48,6 +50,10 @@ const router = Router();
 export const SKILL_GAP_MAX_SKILLS = 50;
 export const SKILL_GAP_SKILL_MAX_LENGTH = 80;
 export const SKILL_GAP_DEFAULT_WEEKS = 4;
+/** Max CVs a single analysis may draw its skill union from. */
+export const SKILL_GAP_MAX_CVS = 20;
+/** Max stored analyses returned by GET /analyses. */
+export const SKILL_GAP_HISTORY_LIMIT = 20;
 
 export const SKILL_GAP_DISCLAIMER =
   "A skill listed as missing is only absent from your CV and interview history — it does not mean you lack the skill. Add it to your CV if you have it, or practice it below if you don't.";
@@ -94,6 +100,7 @@ export function validateAnalyzeInput(
   targetRole: string;
   requiredSkills: string[];
   jobProfileId?: number;
+  cvIds?: number[];
 }> {
   if (typeof body !== "object" || body === null) {
     return { ok: false, error: "Invalid input." };
@@ -102,6 +109,7 @@ export function validateAnalyzeInput(
     targetRole?: unknown;
     requiredSkills?: unknown;
     jobProfileId?: unknown;
+    cvIds?: unknown;
   };
   let jobProfileId: number | undefined;
   if (b.jobProfileId !== undefined) {
@@ -110,6 +118,16 @@ export function validateAnalyzeInput(
       return { ok: false, error: "jobProfileId must be a positive integer." };
     }
     jobProfileId = id;
+  }
+  // Task 05 (M-B22): optional cvIds — WHICH CVs feed the skill union.
+  // Default (absent) = all of the user's CVs, as before.
+  let cvIds: number[] | undefined;
+  if (b.cvIds !== undefined) {
+    const parsed = parseCvIds(b.cvIds);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    cvIds = parsed.value;
   }
   const targetRole =
     typeof b.targetRole === "string" ? b.targetRole.trim() : "";
@@ -131,7 +149,38 @@ export function validateAnalyzeInput(
       error: "Provide at least one required skill, or pick a job profile.",
     };
   }
-  return { ok: true, value: { targetRole, requiredSkills, jobProfileId } };
+  return { ok: true, value: { targetRole, requiredSkills, jobProfileId, cvIds } };
+}
+
+/**
+ * Task 05 (M-B22): validate + dedupe a client-supplied cvIds list.
+ * Accepts numbers or numeric strings; rejects non-integers, ids <= 0,
+ * and lists longer than SKILL_GAP_MAX_CVS. An empty array is valid and
+ * means "no CVs" (empty skill union) — distinct from absent ("all CVs").
+ */
+export function parseCvIds(raw: unknown): ValidationResult<number[]> {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: "cvIds must be an array of CV ids." };
+  }
+  if (raw.length > SKILL_GAP_MAX_CVS) {
+    return {
+      ok: false,
+      error: `Pick at most ${SKILL_GAP_MAX_CVS} CVs per analysis.`,
+    };
+  }
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  for (const item of raw) {
+    const id = typeof item === "number" ? item : Number(item);
+    if (!Number.isInteger(id) || id <= 0) {
+      return { ok: false, error: "cvIds must contain positive integers." };
+    }
+    if (!seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  }
+  return { ok: true, value: ids };
 }
 
 export interface SkillGapResult {
@@ -215,22 +264,110 @@ export function ownsJobProfile(
   return !!profile && profile.userId === userId;
 }
 
+/**
+ * Task 05 (M-B22): the exact results object stored per analysis and
+ * returned by POST /analyze and GET /analyses. Pure, so tests can
+ * round-trip it through JSON without a database.
+ */
+export function buildAnalysisResults(input: {
+  targetRole: string;
+  comparison: SkillGapResult[];
+  practiceQuestions: Record<string, string[]>;
+  weeklyPlan: SkillPlanWeek[];
+  planProvider: "gemini" | "template";
+}): SkillGapAnalysisResults {
+  return {
+    targetRole: input.targetRole,
+    comparison: input.comparison,
+    practiceQuestions: input.practiceQuestions,
+    practiceQuestionsNote:
+      "Practice questions are template-generated starting points, not AI-personalized.",
+    weeklyPlan: input.weeklyPlan,
+    planProvider: input.planProvider,
+    disclaimer: SKILL_GAP_DISCLAIMER,
+  };
+}
+
+/** Public shape of one stored analysis (GET /analyses). */
+export function toPublicAnalysis(row: {
+  id: number;
+  jobProfileId: number | null;
+  cvIds: number[] | null;
+  results: SkillGapAnalysisResults | null;
+  createdAt: Date | string;
+}): {
+  id: number;
+  jobProfileId: number | null;
+  cvIds: number[] | null;
+  results: SkillGapAnalysisResults | null;
+  createdAt: string;
+} {
+  return {
+    id: row.id,
+    jobProfileId: row.jobProfileId,
+    cvIds: row.cvIds,
+    results: row.results,
+    createdAt:
+      row.createdAt instanceof Date
+        ? row.createdAt.toISOString()
+        : row.createdAt,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Internal data access
 // ---------------------------------------------------------------------------
 
-/** Union of confirmed CV skills (user corrections win over parser output). */
-async function loadCvSkills(userId: number): Promise<string[]> {
+/**
+ * Union of confirmed CV skills (user corrections win over parser output).
+ * Task 05 (M-B22): when `cvIds` is given, ONLY those CVs feed the union
+ * — and only when they belong to this user (the query filters by userId,
+ * so another user's CV id simply matches nothing). The caller checks
+ * `foundIds` to tell "you picked a CV that isn't yours" apart from
+ * "that CV has no skills". Absent cvIds = all of the user's CVs, as
+ * before. Stale/failed-parse CVs contribute nothing (no parsed fields),
+ * which is why the picker (GET /inputs) also returns each CV's status.
+ */
+async function loadCvSkills(
+  userId: number,
+  cvIds?: number[]
+): Promise<{ skills: string[]; foundIds: number[] }> {
+  // Empty cvIds = "no CVs" (empty union) — skip the query entirely,
+  // because `IN ()` is not valid SQL.
+  if (cvIds !== undefined && cvIds.length === 0) {
+    return { skills: [], foundIds: [] };
+  }
+  const where =
+    cvIds === undefined
+      ? eq(cvs.userId, userId)
+      : and(eq(cvs.userId, userId), inArray(cvs.id, cvIds));
   const rows = await db
-    .select({ corrected: cvs.userCorrectedJson, parsed: cvs.parsedJson })
+    .select({
+      id: cvs.id,
+      corrected: cvs.userCorrectedJson,
+      parsed: cvs.parsedJson,
+    })
     .from(cvs)
-    .where(eq(cvs.userId, userId));
+    .where(where);
   const all: string[] = [];
   for (const row of rows) {
     const fields = row.corrected ?? row.parsed;
     if (fields && Array.isArray(fields.skills)) all.push(...fields.skills);
   }
-  return normalizeSkills(all);
+  return { skills: normalizeSkills(all), foundIds: rows.map((r) => r.id) };
+}
+
+/** CV picker data for GET /inputs (id + filename + status). */
+async function loadCvSummaries(userId: number) {
+  const rows = await db
+    .select({
+      id: cvs.id,
+      originalFilename: cvs.originalFilename,
+      status: cvs.status,
+    })
+    .from(cvs)
+    .where(eq(cvs.userId, userId));
+  return rows;
 }
 
 /**
@@ -296,12 +433,43 @@ router.get(
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
-    const [cvSkills, practicedSkills, profiles] = await Promise.all([
+    const [cvSkills, practicedSkills, profiles, cvList] = await Promise.all([
       loadCvSkills(userId),
       loadPracticedSkills(userId),
       loadJobProfileSummaries(userId),
+      loadCvSummaries(userId),
     ]);
-    res.json({ cvSkills, practicedSkills, jobProfiles: profiles });
+    // Task 05 (M-B22): the picker needs the CV list (id/filename/status)
+    // so the user can choose which CVs feed the skill union.
+    res.json({
+      cvSkills: cvSkills.skills,
+      practicedSkills,
+      jobProfiles: profiles,
+      cvs: cvList,
+    });
+  })
+);
+
+/**
+ * Task 05 (M-B22): history of saved analyses, newest first.
+ * GET /analyses → { analyses: [{ id, jobProfileId, cvIds, results, createdAt }] }
+ */
+router.get(
+  "/analyses",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = userIdOf(req);
+    if (userId === null) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    const rows = await db
+      .select()
+      .from(skillGapAnalyses)
+      .where(eq(skillGapAnalyses.userId, userId))
+      .orderBy(desc(skillGapAnalyses.createdAt), desc(skillGapAnalyses.id))
+      .limit(SKILL_GAP_HISTORY_LIMIT);
+    res.json({ analyses: rows.map((r) => toPublicAnalysis(r)) });
   })
 );
 
@@ -357,8 +525,22 @@ router.post(
     }
     aiAssistLimiter.record(rateKey);
 
-    const [cvSkills, practicedSkills] = await Promise.all([
-      loadCvSkills(userId),
+    // Task 05 (M-B22): the skill union comes from the requested CVs
+    // only (default: all of the user's CVs). A requested id that is not
+    // one of this user's CVs is a 404, not a silent skip — otherwise a
+    // typo'd id would quietly analyse the wrong skill set.
+    const { skills: cvSkills, foundIds } = await loadCvSkills(
+      userId,
+      checked.value.cvIds
+    );
+    if (
+      checked.value.cvIds !== undefined &&
+      foundIds.length !== checked.value.cvIds.length
+    ) {
+      res.status(404).json({ error: "One of the selected CVs was not found." });
+      return;
+    }
+    const [practicedSkills] = await Promise.all([
       loadPracticedSkills(userId),
     ]);
     const comparison = compareSkills(requiredSkills, cvSkills, practicedSkills);
@@ -396,15 +578,44 @@ router.post(
       weeklyPlan = templateWeeklyPlan(gaps);
     }
 
-    res.json({
+    const results = buildAnalysisResults({
       targetRole,
       comparison,
       practiceQuestions,
-      practiceQuestionsNote:
-        "Practice questions are template-generated starting points, not AI-personalized.",
       weeklyPlan,
       planProvider,
-      disclaimer: SKILL_GAP_DISCLAIMER,
+    });
+
+    // Task 05 (M-B22): persist the analysis (migration 0014). The
+    // insert is best-effort: a DB failure must not destroy a computed
+    // analysis, but the response says so honestly via `saved`.
+    let savedId: number | null = null;
+    try {
+      const [inserted] = await db
+        .insert(skillGapAnalyses)
+        .values({
+          userId,
+          jobProfileId: checked.value.jobProfileId ?? null,
+          cvIds:
+            checked.value.cvIds === undefined
+              ? null
+              : [...checked.value.cvIds],
+          results,
+        })
+        .$returningId();
+      savedId = inserted?.id ?? null;
+    } catch {
+      savedId = null;
+    }
+
+    res.json({
+      ...results,
+      // Task 05 (M-B22): the analysis is persisted (migration 0014) so
+      // it survives a refresh; GET /analyses lists it. `saved: false`
+      // (with the analysis still returned) means the insert failed and
+      // this result is not in history — never silently pretend it was.
+      analysisId: savedId,
+      saved: savedId !== null,
     });
   })
 );

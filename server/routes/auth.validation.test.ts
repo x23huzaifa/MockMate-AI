@@ -54,6 +54,25 @@ describe("validatePassword", () => {
     expect(validatePassword("short")).not.toBeNull();
     expect(validatePassword("")).not.toBeNull();
   });
+  it("accepts exactly 72 bytes (Task 05, M-B13)", () => {
+    expect(validatePassword("a".repeat(72))).toBeNull();
+  });
+  it("rejects passwords over 72 bytes with a clear error (Task 05, M-B13)", () => {
+    expect(validatePassword("a".repeat(73))).toBe(
+      "Password must be at most 72 bytes long."
+    );
+    expect(validatePassword("a".repeat(200))).toBe(
+      "Password must be at most 72 bytes long."
+    );
+  });
+  it("counts UTF-8 bytes, not characters (Task 05, M-B13)", () => {
+    // "é" is 2 bytes in UTF-8: 36 of them = 72 bytes (accepted),
+    // 37 of them = 74 bytes (rejected) even though only 37 chars.
+    expect(validatePassword("é".repeat(36))).toBeNull();
+    expect(validatePassword("é".repeat(37))).toBe(
+      "Password must be at most 72 bytes long."
+    );
+  });
 });
 
 describe("validateRegisterInput", () => {
@@ -90,5 +109,21 @@ describe("validateLoginInput", () => {
       validateLoginInput({ email: "ali@example.com", password: "" })
     ).not.toBeNull();
     expect(validateLoginInput({ email: "ali@example.com" })).not.toBeNull();
+  });
+});
+
+describe("validateRegisterInput — password cap (Task 05, M-B13)", () => {
+  const base = {
+    name: "Test User",
+    email: "user@example.com",
+    password: "correct horse battery staple",
+  };
+  it("rejects a registration password over 72 bytes", () => {
+    expect(validateRegisterInput({ ...base, password: "a".repeat(73) })).toBe(
+      "Password must be at most 72 bytes long."
+    );
+  });
+  it("accepts a registration password of exactly 72 bytes", () => {
+    expect(validateRegisterInput({ ...base, password: "a".repeat(72) })).toBeNull();
   });
 });

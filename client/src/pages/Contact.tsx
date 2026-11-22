@@ -1,31 +1,13 @@
 /**
- * Public contact page (/contact) — no sign-in required.
- *
- * Validates name/email/message client-side (the server re-validates),
- * shows field errors inline, and surfaces the server's 429 rate-limit
- * message plainly. On success the form clears and shows a confirmation;
- * the stored message is never echoed back.
+ * Contact page (2026-11-21 redesign: same clean card + inline errors as
+ * Login / Register). Logic unchanged: POST /api/v1/contact via the
+ * shared api() helper (Task 05 M-B18).
  */
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import {
-  button,
-  card,
-  errorBox,
-  input,
-  label,
-  link,
-  pageWrap,
-  successBox,
-  title,
-  subtitle,
-} from "./styles";
-
-const fieldError: React.CSSProperties = {
-  color: "#b91c1c",
-  fontSize: "0.85rem",
-  marginTop: "0.25rem",
-};
+import type { FormEvent } from "react";
+import { api } from "../lib/api";
+import PublicPage from "../components/PublicPage";
+import TextField from "../components/TextField";
 
 export default function Contact() {
   const [name, setName] = useState("");
@@ -49,7 +31,7 @@ export default function Contact() {
     return e;
   }
 
-  async function handleSubmit(ev: React.FormEvent) {
+  async function handleSubmit(ev: FormEvent) {
     ev.preventDefault();
     const e = validate();
     setErrors(e);
@@ -57,25 +39,15 @@ export default function Contact() {
     setSending(true);
     setServerError(null);
     try {
-      const res = await fetch("/api/v1/contact", {
+      // Task 05 (M-B18): the shared api() helper — no raw fetch.
+      await api<{ ok: true }>("/api/v1/contact", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
           email: email.trim(),
           message: message.trim(),
         }),
       });
-      if (!res.ok) {
-        let msg = `Request failed (HTTP ${res.status}).`;
-        try {
-          const body = (await res.json()) as { error?: unknown };
-          if (typeof body.error === "string") msg = body.error;
-        } catch {
-          /* keep default */
-        }
-        throw new Error(msg);
-      }
       setSent(true);
       setName("");
       setEmail("");
@@ -89,81 +61,33 @@ export default function Contact() {
   }
 
   return (
-    <div style={pageWrap}>
-      <main style={card}>
-        <h1 style={title}>Contact us</h1>
-        <p style={subtitle}>
-          Questions, feedback, or a bug report — we read every message.
-        </p>
+    <PublicPage center>
+      <div className="mm-card">
+        <h1>Contact</h1>
+        <p className="mm-card-sub">Questions, feedback or a bug report — every message is read.</p>
 
         {sent && (
-          <div style={successBox}>
-            Message sent. Thank you — we&apos;ll get back to you at the email
-            you provided.
+          <div role="status" className="mm-alert mm-alert-ok">
+            Message sent. Thank you — you&apos;ll get a reply at the email you gave.
           </div>
         )}
-        {serverError && <div style={errorBox}>{serverError}</div>}
+        {serverError && (
+          <div role="alert" className="mm-alert mm-alert-error">
+            {serverError}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} noValidate>
-          <label style={label} htmlFor="contact-name">
-            Name
-          </label>
-          <input
-            id="contact-name"
-            style={input}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={120}
-            autoComplete="name"
-          />
-          {errors.name && <div style={fieldError}>{errors.name}</div>}
-
-          <label style={label} htmlFor="contact-email">
-            Email
-          </label>
-          <input
-            id="contact-email"
-            style={input}
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-          />
-          {errors.email && <div style={fieldError}>{errors.email}</div>}
-
-          <label style={label} htmlFor="contact-message">
-            Message
-          </label>
-          <textarea
-            id="contact-message"
-            style={{ ...input, minHeight: 140, resize: "vertical" }}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            maxLength={2000}
-          />
-          <div
-            style={{
-              fontSize: "0.8rem",
-              color: "#64748B",
-              textAlign: "right",
-              marginTop: "0.2rem",
-            }}
-          >
-            {message.length}/2000
-          </div>
-          {errors.message && <div style={fieldError}>{errors.message}</div>}
-
-          <button type="submit" style={button} disabled={sending}>
+          <TextField id="contact-name" label="Name" autoComplete="name" maxLength={120} value={name} onChange={setName} error={errors.name} />
+          <TextField id="contact-email" label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} error={errors.email} />
+          <TextField id="contact-message" label="Message" multiline maxLength={2000} value={message} onChange={setMessage} error={errors.message} />
+          <div className="mm-counter">{message.length}/2000</div>
+          <button type="submit" className="mm-btn" disabled={sending}>
+            {sending && <span className="mm-spinner" aria-hidden="true" />}
             {sending ? "Sending…" : "Send message"}
           </button>
         </form>
-
-        <p style={{ marginTop: "1.25rem", fontSize: "0.9rem", textAlign: "center" }}>
-          <Link to="/" style={link}>
-            ← Back to home
-          </Link>
-        </p>
-      </main>
-    </div>
+      </div>
+    </PublicPage>
   );
 }

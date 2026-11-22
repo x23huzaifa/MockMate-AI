@@ -174,4 +174,48 @@ describe("aggregateProgress", () => {
     });
     expect(out.avgOverallScore).toBe(3.5);
   });
+
+  it("never averages scores from in-progress sessions (the reported bug)", () => {
+    // 4 sessions, 0 completed, answers already scored 1.25-ish while
+    // the interviews were still running — the old code showed
+    // "Average score 1.25 / Best session 1.25" for this. Now: no
+    // completed sessions means no scores at all.
+    const out = aggregateProgress({
+      sessions: [
+        session(1, "awaiting_answer"),
+        session(2, "awaiting_answer"),
+        session(3, "paused"),
+        session(4, "asking"),
+      ],
+      questions: [question(11, 1, "introduction")],
+      evaluations: [evaluation(11, 1, 1.25, 1)],
+    });
+    expect(out.totalSessions).toBe(4);
+    expect(out.completedSessions).toBe(0);
+    expect(out.inProgressSessions).toBe(4);
+    expect(out.avgOverallScore).toBeNull();
+    expect(out.bestScore).toBeNull();
+    expect(out.dimensionAverages).toEqual({
+      relevance: null,
+      depth: null,
+      clarity: null,
+      structure: null,
+    });
+    expect(out.byCategory).toEqual([]);
+    expect(out.scoreTrend).toEqual([]);
+  });
+
+  it("counts only completed sessions once one finishes", () => {
+    const out = aggregateProgress({
+      sessions: [
+        session(1, "completed", "2026-10-01T10:00:00Z"),
+        session(2, "awaiting_answer"),
+      ],
+      questions: [question(11, 1, "technical"), question(21, 2, "technical")],
+      evaluations: [evaluation(11, 1, 4), evaluation(21, 2, 1)],
+    });
+    expect(out.avgOverallScore).toBe(4);
+    expect(out.bestScore).toBe(4);
+    expect(out.byCategory).toEqual([{ category: "technical", avgScore: 4 }]);
+  });
 });

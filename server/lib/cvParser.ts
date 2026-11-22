@@ -2,7 +2,8 @@
  * CV text extraction + rules-based field parsing.
  *
  * Pure JS, no LLM, no native dependencies:
- * - PDF  → pdf-parse (pure JS)
+ * - PDF  → pdf-parse (pure JS); if it throws (old pdf.js "bad XRef entry"
+ *          on some valid PDFs), a simple built-in fallback reader
  * - DOCX → mammoth  (pure JS)
  * - fields → hand-written heuristics in this file
  *
@@ -12,6 +13,7 @@
  */
 import mammoth from "mammoth";
 import pdfParse from "pdf-parse";
+import { extractPdfTextFallback } from "./pdfTextFallback.js";
 import type { CvFields } from "../../drizzle/schema.js";
 import type { CvFileType } from "./cvFiles.js";
 
@@ -27,8 +29,15 @@ export async function extractCvText(
   type: CvFileType
 ): Promise<string> {
   if (type === "pdf") {
-    const data = (await pdfParse(buffer)) as { text?: unknown };
-    return typeof data.text === "string" ? data.text : "";
+    try {
+      const data = (await pdfParse(buffer)) as { text?: unknown };
+      return typeof data.text === "string" ? data.text : "";
+    } catch (err) {
+      // Fix 2026-11-22: pdf-parse fails on some valid PDFs (e.g. ReportLab).
+      const text = extractPdfTextFallback(buffer);
+      if (text.trim()) return text;
+      throw err;
+    }
   }
   const result = (await mammoth.extractRawText({ buffer })) as {
     value?: unknown;

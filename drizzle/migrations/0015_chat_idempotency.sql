@@ -1,0 +1,21 @@
+-- MockMate AI — 0015_chat_idempotency: idempotency key on chat_messages (Task 05, H-6).
+-- Hand-written to match drizzle/schema.ts exactly.
+-- MySQL 8 / MariaDB 10.4+ (XAMPP) compatible.
+--
+-- `chat_messages.idempotencyKey` holds the client-supplied Idempotency-Key
+-- for the send that produced the assistant reply (crypto.randomUUID per
+-- send, 36 chars; varchar(128) leaves room for other clients). It is
+-- stored on the ASSISTANT row only: on AI failure the user message is
+-- rolled back (deleted), so the key must live on the surviving reply.
+-- The unique index makes a retried send return the stored reply instead
+-- of inserting a duplicate. NULL for rows written before this migration
+-- and for regenerate replies; MySQL unique indexes allow many NULLs, so
+-- existing rows are unaffected and no data is deleted or reset.
+--
+-- STATEMENT SPLITTING: drizzle's migrator splits a migration file on
+-- "statement-breakpoint" marker comments. Every statement below is separated
+-- by one — do not remove them, or multi-statement files silently execute only
+-- their first statement.
+ALTER TABLE `chat_messages` ADD COLUMN `idempotencyKey` varchar(128) NULL;
+--> statement-breakpoint
+CREATE UNIQUE INDEX `chat_messages_idempotencyKey_unique` ON `chat_messages` (`idempotencyKey`);

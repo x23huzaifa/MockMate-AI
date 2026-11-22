@@ -9,6 +9,7 @@
  * error and no user could log in. Fail fast with a clear message instead.
  */
 import "dotenv/config";
+import { parseTrustProxy } from "../lib/trustProxy.js";
 
 function required(name: string, minLength = 1): string {
   const value = process.env[name];
@@ -35,23 +36,10 @@ function port(): number {
   return value;
 }
 
-function optionalEmail(name: string): string | null {
-  const raw = process.env[name];
-  if (!raw || raw.trim() === "") return null;
-  const value = raw.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-    throw new Error(
-      `[env] Invalid ${name}: "${raw}". ` +
-        `Must be a valid email address, or leave it unset for no admin.`
-    );
-  }
-  return value;
-}
-
 /**
  * Optional secret: blank counts as unset (fail-closed — never hand a blank
  * key to a provider). Unlike required(), a missing value does NOT throw;
- * features that need it degrade honestly (see AI_SETUP.md).
+ * features that need it degrade honestly (see README.md).
  */
 function optionalSecret(name: string): string | null {
   const raw = process.env[name];
@@ -61,7 +49,7 @@ function optionalSecret(name: string): string | null {
 
 function optionalModel(name: string): string {
   const raw = process.env[name];
-  if (!raw || raw.trim() === "") return "gemini-3.8-flash";
+  if (!raw || raw.trim() === "") return "gemini-3.5-flash";
   return raw.trim();
 }
 
@@ -82,26 +70,87 @@ function optionalEnum<T extends string>(
   return value as T;
 }
 
+/**
+ * Task 05 (M-B8): parse the SECURE_COOKIES env var.
+ *
+ * - "true" / "false" (case-insensitive, surrounding whitespace ignored)
+ *   are the only accepted values; anything else fails startup with a
+ *   clear error, so a typo like SECURE_COOKIES=yes cannot silently
+ *   leave the session cookie unprotected.
+ * - Unset: default true in production, false otherwise — the old
+ *   NODE_ENV === "production" behaviour, preserved as the default.
+ *
+ * Exported pure function (no process access beyond its arguments) so
+ * it is unit-testable without booting the server.
+ */
+export function parseSecureCookies(
+  raw: string | undefined,
+  nodeEnv: string
+): boolean {
+  if (raw === undefined || raw.trim() === "") {
+    return nodeEnv === "production";
+  }
+  const value = raw.trim().toLowerCase();
+  if (value === "true") return true;
+  if (value === "false") return false;
+  throw new Error(
+    `[env] Invalid SECURE_COOKIES: "${raw}". Must be "true" or "false".`
+  );
+}
+
+function optionalPort(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw || raw.trim() === "") return fallback;
+  const value = Number(raw.trim());
+  if (!Number.isInteger(value) || value <= 0 || value > 65535) {
+    throw new Error(
+      `[env] Invalid ${name}: "${raw}". Must be an integer between 1 and 65535.`
+    );
+  }
+  return value;
+}
+
 export const ENV = {
   DATABASE_URL: required("DATABASE_URL"),
   JWT_SECRET: required("JWT_SECRET", 32),
   NODE_ENV: process.env.NODE_ENV ?? "development",
   PORT: port(),
   /**
-   * Optional bootstrap admin. When set, the user who registers with this
-   * email (case-insensitive) gets role='admin' and the assignment is written
-   * to audit_logs. When unset, no admin exists and /api/v1/admin is
-   * unreachable (every admin route 401/403s). See README for setup.
+   * Task 08 (M-B6): how many / which proxies Express trusts when reading
+   * X-Forwarded-For for req.ip (rate limiters key off req.ip). Default
+   * false — local development with no proxy in front. Set explicitly
+   * when the app sits behind a trusted reverse proxy / tunnel, e.g.
+   * TRUST_PROXY=loopback for a local Cloudflare Tunnel. See
+   * server/lib/trustProxy.ts for the valid values. Never set this to
+   * "true" unless no client can reach the app except through that proxy.
    */
-  ADMIN_EMAIL: optionalEmail("ADMIN_EMAIL"),
+  TRUST_PROXY: parseTrustProxy(process.env.TRUST_PROXY),
   /**
-   * Optional Google Gemini API key (AI Studio free tier — see AI_SETUP.md).
+   * Task 05 (M-B8): whether the session cookie gets the `Secure` flag.
+   * Previously this was tied to NODE_ENV === "production", which broke
+   * the real deployment shape: the app is served over HTTPS (Cloudflare
+   * Tunnel) while NODE_ENV is left at "development", so the cookie went
+   * out without Secure. Now SECURE_COOKIES=true sets it explicitly
+   * regardless of NODE_ENV; unset, it defaults to true in production
+   * and false otherwise. An invalid (non-boolean) value fails startup.
+   * Note: setting SECURE_COOKIES=false in production is allowed but
+   * NOT recommended — the session cookie then travels without Secure
+   * protection; see .env.example. Startup is deliberately NOT failed
+   * for that case, so a local production-mode run over plain HTTP
+   * (pnpm start without a tunnel) keeps working.
+   */
+  SECURE_COOKIES: parseSecureCookies(
+    process.env.SECURE_COOKIES,
+    process.env.NODE_ENV ?? "development"
+  ),
+  /**
+   * Optional Google Gemini API key (AI Studio free tier — see README.md).
    * When unset (or AI_PROVIDER is not "gemini"), the app runs in
    * template/demo mode: the deterministic local engine serves interviews
    * and /api/v1/chat answers 503. Never commit a real key.
    */
   GEMINI_API_KEY: optionalSecret("GEMINI_API_KEY"),
-  /** Gemini model id. Defaults to gemini-3.8-flash (best free-tier limits). */
+  /** Gemini model id. Defaults to gemini-3.5-flash (busy models fall back automatically). */
   GEMINI_MODEL: optionalModel("GEMINI_MODEL"),
   /**
    * Which AI engine interviews use: "gemini" (explicit opt-in) or
@@ -114,6 +163,23 @@ export const ENV = {
    * the built-in engine even when a key is set (useful for demos/tests).
    */
   AI_MODE: optionalEnum("AI_MODE", ["auto", "force-template"], "auto"),
+  /**
+   * Task 05 (H-5): generic SMTP settings for transactional email
+   * (password reset, email verification). Provider-agnostic — any SMTP
+   * server works (Gmail, Outlook, Mailgun, a local relay, …). ALL are
+   * optional: when any of HOST/USER/PASS/FROM is missing, email is
+   * treated as unconfigured and the forgot/resend endpoints answer 503
+   * ("email not configured") instead of pretending an email was sent.
+   * See server/lib/email.ts (isEmailConfigured). Never commit real
+   * credentials — they belong in .env only.
+   */
+  SMTP_HOST: optionalSecret("SMTP_HOST"),
+  /** SMTP port. Default 587 (STARTTLS). Use 465 for implicit TLS. */
+  SMTP_PORT: optionalPort("SMTP_PORT", 587),
+  SMTP_USER: optionalSecret("SMTP_USER"),
+  SMTP_PASS: optionalSecret("SMTP_PASS"),
+  /** Address shown in the From header, e.g. "MockMate <noreply@example.com>". */
+  SMTP_FROM: optionalSecret("SMTP_FROM"),
 } as const;
 
 export type Env = typeof ENV;

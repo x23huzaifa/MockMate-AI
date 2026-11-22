@@ -3,8 +3,16 @@
  *
  * - On load, GET /api/v1/auth/me (cookie is httpOnly; the browser sends it
  *   automatically with credentials: "include").
- * - login/register POST credentials; the server sets the session cookie.
- * - Server errors arrive as { error: "<message>" } and are surfaced as-is.
+ * - login POSTs credentials; the server sets the session cookie.
+ * - register POSTs credentials; the server answers 201 { message } with
+ *   NO user and NO session (Task 05, H-5) — the account is unverified
+ *   until the emailed link is clicked, or auto-verified at registration
+ *   when SMTP is unconfigured (E-10, option a) — so register() returns
+ *   the message ("Check your email to verify your account." /
+ *   "Your account is ready — you can sign in now.") and never signs in.
+ * - Server errors arrive as { error: "<message>", code?: "<CODE>" } and
+ *   are surfaced as-is; the code rides on the thrown Error so pages can
+ *   branch on it (e.g. EMAIL_NOT_VERIFIED → offer a resend).
  */
 import {
   createContext,
@@ -15,6 +23,14 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { api, onUnauthorized } from "./api";
+
+/**
+ * Re-exported so existing imports keep working (Login.tsx reads the
+ * server error code via apiErrorCode). The implementation lives in
+ * ./api.ts — the single fetch helper (Task 05, M-B18).
+ */
+export { apiErrorCode } from "./api";
 
 export interface AuthUser {
   id: number;
@@ -27,46 +43,27 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  /**
+   * Task 05 (H-5): registration does NOT sign the user in — the server
+   * returns 201 { message } with no user and no session. The message is
+   * returned so the Register page can show it ("Check your email to
+   * verify your account.") instead of navigating to /dashboard.
+   */
+  register: (name: string, email: string, password: string) => Promise<string>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function readError(body: unknown, status: number): string {
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    "error" in body &&
-    typeof (body as { error: unknown }).error === "string"
-  ) {
-    return (body as { error: string }).error;
-  }
-  return `Request failed (HTTP ${status}).`;
-}
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
-  let body: unknown = null;
-  try {
-    body = await res.json();
-  } catch {
-    body = null;
-  }
-  if (!res.ok) {
-    throw new Error(readError(body, res.status));
-  }
-  return body as T;
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Task 05 (M-B18): a 401 on ANY api() call means the session died
+  // mid-use — clear the user so ProtectedRoute bounces to /login
+  // instead of leaving the page on a stale session.
+  useEffect(() => onUnauthorized(() => setUser(null)), []);
 
   const refresh = useCallback(async () => {
     try {
@@ -93,11 +90,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(
     async (name: string, email: string, password: string) => {
-      const data = await api<{ user: AuthUser }>("/api/v1/auth/register", {
+      // Task 05 (H-5): the server answers 201 { message } — no user,
+      // no session. Return the message; do NOT setUser (the account is
+      // unverified and login is blocked until the emailed link is
+      // clicked).
+      const data = await api<{ message: string }>("/api/v1/auth/register", {
         method: "POST",
         body: JSON.stringify({ name, email, password }),
       });
-      setUser(data.user);
+      return data.message;
     },
     []
   );

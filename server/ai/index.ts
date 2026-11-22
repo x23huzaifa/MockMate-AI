@@ -176,3 +176,29 @@ export async function safeEvaluate(
 export type { QuestionProvider, AnswerEvaluator } from "./types.js";
 export { activeProviderName, aiStartupLine } from "./config.js";
 export type { AIProviderName } from "./config.js";
+
+// Phase 3 — evaluation service (merged rubric + turn decision).
+export {
+  processTurnEvaluation,
+  buildCvSkillsMatrix,
+  toTruncatedHistory,
+  buildSessionMetrics,
+  buildFallbackRubric,
+  FAILSAFE_HISTORY_LIMIT,
+  MAX_HISTORY_MESSAGES,
+} from "./evaluationService.js";
+export type {
+  TurnEvaluationPayload,
+  TurnEvaluationOutcome,
+} from "./evaluationService.js";
+export type {
+  TurnRubric,
+  TurnEvaluationInput,
+  TurnMessage,
+} from "./types.js";
+export {
+  rubricToEvaluationResult,
+  validateTurnRubric,
+  RUBRIC_RESPONSE_SCHEMA,
+  RUBRIC_REQUIRED_FIELDS,
+} from "./geminiProvider.js";

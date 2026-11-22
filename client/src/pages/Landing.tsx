@@ -1,172 +1,70 @@
 /**
- * Public landing page. Honest by design: the API status pill is a real fetch,
- * and every feature bullet describes something actually built and working.
- * Nav buttons link to real routes only.
+ * Public landing page (2026-11-21 redesign, user's SynapticForge
+ * reference): clean white page (soft dark grey in dark mode), the
+ * approved MockMate logo picture as the hero — a real human hand and a
+ * robot hand face to face inside the colourful ring — then a short
+ * headline, pill buttons, and a small bottom row with three honest tags.
+ * Signed-in visitors go straight to the interview.
  */
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import Footer from "./Footer";
-import {
-  navBar,
-  navGhost,
-  navLink,
-  navPrimary,
-  pageWrap,
-} from "./styles";
-import { SiteLogo } from "../components/logos";
-
-type HealthState = "checking" | "online" | "offline";
-
-const card: React.CSSProperties = {
-  maxWidth: 640,
-  margin: "8vh auto",
-  padding: "2.5rem",
-  borderRadius: 16,
-  background: "#ffffff",
-  boxShadow: "0 12px 40px rgba(11, 16, 32, 0.10)",
-  fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
-  color: "#182033",
-  lineHeight: 1.6,
-};
-
-const badge: React.CSSProperties = {
-  display: "inline-block",
-  fontSize: "0.72rem",
-  fontWeight: 700,
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  color: "#8B5CF6",
-  background: "#f1eafe",
-  borderRadius: 999,
-  padding: "0.2rem 0.7rem",
-  marginLeft: "0.6rem",
-  verticalAlign: "middle",
-};
+import { Link, Navigate } from "react-router-dom";
+import { useAuth } from "../lib/auth";
+import SiteFooter from "../components/SiteFooter";
+import SiteHeader from "../components/SiteHeader";
+import hero960 from "../assets/brand/mockmate-hero-960.webp";
+import hero1600 from "../assets/brand/mockmate-hero-1600.webp";
 
 export default function Landing() {
-  const [health, setHealth] = useState<HealthState>("checking");
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/v1/health")
-      .then((res) => {
-        if (!cancelled) setHealth(res.ok ? "online" : "offline");
-      })
-      .catch(() => {
-        if (!cancelled) setHealth("offline");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const healthLabel =
-    health === "checking"
-      ? "checking…"
-      : health === "online"
-        ? "online"
-        : "offline";
-  const healthColor =
-    health === "online"
-      ? "#15803d"
-      : health === "offline"
-        ? "#b91c1c"
-        : "#64748B";
-
+  const { user, loading } = useAuth();
+  if (!loading && user) return <Navigate to="/live-interview" replace />;
   return (
-    <div style={pageWrap}>
-      <nav
-        style={{
-          ...navBar,
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-        aria-label="Site"
-      >
-        <div style={{ display: "flex", gap: "0.25rem", alignItems: "center" }}>
-          <Link to="/" style={{ ...navLink, marginRight: "0.5rem" }}>
-            <SiteLogo />
-          </Link>
-          <Link to="/features" style={navLink}>
-            Features
-          </Link>
-          <Link to="/how-it-works" style={navLink}>
-            How it works
-          </Link>
-          <Link to="/about" style={navLink}>
-            About
-          </Link>
+    <div className="li-root">
+      <SiteHeader />
+      <main className="li-stage mm-hero-stage">
+        <figure className="mm-hero-figure">
+          <img
+            src={hero1600}
+            srcSet={`${hero960} 960w, ${hero1600} 1600w`}
+            sizes="(max-width: 1000px) 100vw, 960px"
+            width={1600}
+            height={1067}
+            alt="MockMate logo: a human hand and a robot hand reaching toward each other inside a colourful ring"
+            decoding="async"
+          />
+        </figure>
+        <div className="li-content">
+          <h1 className="li-title mm-landing-title">
+            Interviews <span className="li-title-soft">that feel real</span>
+          </h1>
+          <div className="mm-actions" style={{ justifyContent: "center", alignItems: "center" }}>
+            <Link to="/register" className="li-pill" style={{ textDecoration: "none", marginTop: 0 }}>
+              <span className="li-pill-dot" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14" />
+                  <path d="m13 6 6 6-6 6" />
+                </svg>
+              </span>
+              Get started
+            </Link>
+            <Link to="/how-it-works" className="mm-pill-outline" style={{ height: 60, padding: "0 28px", fontSize: 17 }}>
+              How it works
+            </Link>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: "0.75rem" }}>
-          <Link to="/login" style={navGhost}>
-            Sign in
-          </Link>
-          <Link to="/register" style={navPrimary}>
-            Get started
-          </Link>
-        </div>
-      </nav>
-      <main style={card}>
-        <p
-          style={{
-            margin: 0,
-            fontSize: "0.8rem",
-            fontWeight: 700,
-            letterSpacing: "0.14em",
-            color: "#4F7CFF",
-          }}
-        >
-          WELCOME TO MOCKMATE AI
-        </p>
-        <h1 style={{ margin: "0.6rem 0", fontSize: "2rem" }}>
-          MockMate AI
-        </h1>
-        <p
-          style={{ margin: "0 0 1.5rem", color: "#64748B", fontSize: "1.05rem" }}
-        >
-          Practice Smarter. Speak Confidently. Get Hired.
-        </p>
-
-        <p>
-          An AI-powered multilingual mock interview practice platform. Upload
-          your CV, pick a target role, and practice full interviews with
-          structured feedback — in English, Urdu, or Roman Urdu.
-        </p>
-
-        <ul style={{ paddingLeft: "1.2rem" }}>
-          <li>
-            Mock interviews tailored to your target role, with pause, resume,
-            and end-early controls
-          </li>
-          <li>
-            Multilingual practice: English, Urdu, Roman Urdu — separate
-            settings for questions, answers, feedback, and scoring
-          </li>
-          <li>
-            Answer scoring with actionable feedback, session reports, and
-            progress tracking from your real history
-          </li>
-          <li>
-            CV upload (PDF/DOCX) with parsed skills and experience you can
-            review and correct
-          </li>
-        </ul>
-
-        <p style={{ fontSize: "0.9rem", color: "#64748B" }}>
-          Voice input is available as an{" "}
-          <span style={badge}>experimental</span> browser feature — text always
-          works.
-        </p>
-
-        <p style={{ marginTop: "1.75rem" }}>
-          API status:{" "}
-          <strong style={{ color: healthColor }}>{healthLabel}</strong> —{" "}
-          <a href="/api/v1/health" style={{ color: "#4F7CFF" }}>
-            /api/v1/health
-          </a>
-        </p>
       </main>
-      <Footer />
+      <section className="mm-hero-foot">
+        <div>
+          <p className="mm-kicker" style={{ textTransform: "none", letterSpacing: 0 }}>
+            Live voice interview
+          </p>
+          <p className="mm-hero-line">Upload your CV and talk. A real-feeling interviewer takes it from there.</p>
+        </div>
+        <div className="mm-tags">
+          <Link to="/features" className="mm-pill-outline">CV upload</Link>
+          <Link to="/features" className="mm-pill-outline">Voice</Link>
+          <Link to="/features" className="mm-pill-outline">English + Urdu</Link>
+        </div>
+      </section>
+      <SiteFooter />
     </div>
   );
 }

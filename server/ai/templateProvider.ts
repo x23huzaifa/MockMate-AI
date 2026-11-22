@@ -3,7 +3,7 @@
  *
  * HONESTY LABEL: this is NOT artificial intelligence. Questions come from a
  * fixed local bank (40 English entries + 10 Urdu-script + 10 Roman-Urdu,
- * hand-written and exactly counted — see LANGUAGE_SUPPORT.md); selection is
+ * hand-written and exactly counted — see server/lib/languages.ts); selection is
  * deterministic (seeded — the same input always yields the same questions,
  * no randomness). Answer evaluation is a transparent rubric heuristic
  * (keyword overlap, length bands, sentence shape, structure markers) with
@@ -34,6 +34,7 @@ import type {
 } from "./types.js";
 import { feedbackStringsFor } from "./feedbackTemplates.js";
 import { AINotSupportedError } from "./errors.js";
+import { isNonTechnicalRole } from "../lib/roleCoherence.js";
 
 interface BankEntry {
   id: number;
@@ -100,7 +101,7 @@ const QUESTION_BANK: BankEntry[] = [
 // HONEST COUNT: exactly 10 Urdu-script + 10 Roman-Urdu questions
 // (5 introduction + 5 behavioral each), hand-written — not translated by a
 // model. Technical questions stay English-only for now (documented in
-// LANGUAGE_SUPPORT.md); situational has no localized variants yet and falls
+// server/lib/languages.ts); situational has no localized variants yet and falls
 // back to English. Counts are asserted in server/ai/multilingual.test.ts.
 // ---------------------------------------------------------------------------
 
@@ -134,7 +135,7 @@ const ROMAN_URDU_QUESTION_BANK: BankEntry[] = [
   { id: 215, category: "behavioral", text: "Pressure mein kaam kaisay kartay hain? Koi misaal dein.", rubricHints: ["bardasht ki hikmat-e-amli", "misaal", "tahammul"], roleKeywords: [] },
 ];
 
-/** Exported for honest count assertions in tests (see LANGUAGE_SUPPORT.md). */
+/** Exported for honest count assertions in tests (see server/lib/languages.ts). */
 export { URDU_QUESTION_BANK, ROMAN_URDU_QUESTION_BANK };
 
 // ---------------------------------------------------------------------------
@@ -178,6 +179,56 @@ function localizedBank(lang: string): BankEntry[] | null {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Task 05 (M-B21) — category-aware, role-specific selection.
+//
+// Before this, only the technical questions were ranked (by skill-token
+// overlap); the introduction was a seeded coin-flip and the
+// behavioral/situational fill was a seeded shuffle — so two very
+// different roles with the same skills got the same soft questions.
+// Gemini mode, by contrast, receives the full job description and CV
+// skills matrix. These keyword maps close part of that gap inside the
+// template engine: every intro/behavioral/situational entry carries the
+// role words it fits, and the ranker scores entries against the
+// job-title + required-skill + CV-skill + job-description tokens, plus
+// the CV profile (education / experienceYears). Selection stays fully
+// deterministic (seeded shuffle only breaks ties), and the bank itself
+// is unchanged — no new questions, no invented content.
+// ---------------------------------------------------------------------------
+
+/** Role words each introduction question fits (by bank id). */
+const INTRO_MATCH_KEYWORDS: Record<number, string[]> = {
+  1: ["background", "experience", "education", "degree", "university"],
+  2: ["role", "job", "position", "company"],
+  3: ["strength", "skill", "professional"],
+  4: ["future", "career", "goal", "growth"],
+  5: ["company", "organization", "team", "position"],
+};
+
+/** Role words each behavioral/situational question fits (by bank id). */
+const SOFT_MATCH_KEYWORDS: Record<number, string[]> = {
+  31: ["team", "collaboration", "communication"],
+  32: ["deadline", "planning", "project"],
+  33: ["learning", "growth"],
+  34: ["learning", "student", "graduate", "university", "education", "junior", "intern"],
+  35: ["leadership", "initiative", "ownership"],
+  36: ["feedback", "growth"],
+  37: ["leadership", "management", "lead", "manager", "senior", "team"],
+  38: ["technical", "engineering", "developer", "software", "communication"],
+  39: ["project", "portfolio", "developer"],
+  40: ["pressure", "deadline"],
+  51: ["onboarding", "planning"],
+  52: ["deployment", "production", "devops", "backend", "systems", "operations"],
+  53: ["client", "consulting", "product", "stakeholder"],
+  54: ["code", "review", "collaboration", "software"],
+  55: ["planning", "estimation", "project"],
+  56: ["team", "leadership", "communication"],
+  57: ["deadline", "planning", "management"],
+  58: ["mentoring", "mentor", "leadership", "senior", "management", "team"],
+  59: ["agile", "sprint", "planning", "adaptability"],
+  60: ["prioritization", "planning", "management"],
+};
+
 export class TemplateQuestionProvider implements QuestionProvider {
   async generateQuestions(
     input: QuestionGenerationInput
@@ -189,14 +240,28 @@ export class TemplateQuestionProvider implements QuestionProvider {
         ? input.interviewLanguage
         : "en";
     const local = localizedBank(interviewLang);
+    // M-B21: the job description's content words join the ranking
+    // tokens, and the CV profile (education / experienceYears) steers
+    // the soft-question picks. Without a description/profile the
+    // ranker still personalizes from requiredSkills + cvSkills +
+    // jobTitle, as before.
+    const descriptionTokens = tokenSet(
+      (input.jobDescription ?? "").split(/[^a-zA-Z0-9+]+/)
+    );
     const skillTokens = tokenSet([
       ...input.requiredSkills,
       ...input.cvSkills,
       ...input.jobTitle.split(/[^a-zA-Z0-9+]+/),
+      ...descriptionTokens,
     ]);
+    const experienceYears = input.cvProfile?.experienceYears ?? null;
+    const hasEducation =
+      (input.cvProfile?.education ?? []).filter(
+        (e) => typeof e === "string" && e.trim().length > 0
+      ).length > 0;
 
     const seed = hashSeed(
-      `${input.jobTitle}|${[...skillTokens].sort().join(",")}|${count}|${interviewLang}`
+      `${input.jobTitle}|${[...skillTokens].sort().join(",")}|${count}|${interviewLang}|${input.jobDescription ?? ""}|${experienceYears ?? ""}|${hasEducation ? "edu" : ""}`
     );
     const rng = mulberry32(seed);
 
@@ -205,38 +270,95 @@ export class TemplateQuestionProvider implements QuestionProvider {
     const localByCategory = (c: QuestionCategory): BankEntry[] =>
       local ? local.filter((q) => q.category === c) : [];
 
+    /** Rank score of one soft (intro/behavioral/situational) entry. */
+    const softScore = (
+      q: BankEntry,
+      keywords: Record<number, string[]>
+    ): number => {
+      let score = (keywords[q.id] ?? []).filter((k) =>
+        skillTokens.has(k)
+      ).length;
+      // CV-profile boosts (role-specific, not skill-token based).
+      if (q.category === "introduction" && q.id === 1 && hasEducation) {
+        score += 1; // "walk me through your background" fits a CV with education.
+      }
+      if (experienceYears !== null && experienceYears >= 3) {
+        if (q.id === 37 || q.id === 58) score += 2; // leadership / mentoring.
+      }
+      if (experienceYears !== null && experienceYears <= 1) {
+        if (q.id === 34) score += 2; // fast learning (early career).
+        if (q.id === 51) score += 1; // first-30-days plan.
+      }
+      return score;
+    };
+
     // 1. Exactly one introduction question — localized when available.
+    // M-B21: scored by role fit instead of a seeded coin-flip, so a
+    // role whose description talks about the company/role gets the
+    // role/company intro, and a CV with education gets the background
+    // walk-through. Ties break by the seeded shuffle (deterministic).
     const intros = local ? localByCategory("introduction") : byCategory("introduction");
-    const picked: BankEntry[] = [
-      intros[Math.floor(rng() * intros.length)],
-    ];
+    const shuffledIntros = [...intros];
+    for (let i = shuffledIntros.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [shuffledIntros[i], shuffledIntros[j]] = [
+        shuffledIntros[j],
+        shuffledIntros[i],
+      ];
+    }
+    const rankedIntros = [...shuffledIntros].sort(
+      (a, b) => softScore(b, INTRO_MATCH_KEYWORDS) - softScore(a, INTRO_MATCH_KEYWORDS)
+    );
+    const picked: BankEntry[] = [rankedIntros[0]];
 
     // 2. Technical: English bank only (honest Phase D limitation — documented
-    // in LANGUAGE_SUPPORT.md). Ranked by roleKeyword overlap as before.
+    // in server/lib/languages.ts). Ranked by roleKeyword overlap as before.
+    //
+    // Task 10 (issue #1): a non-technical role gets NO technical
+    // questions at all. Before this, the bank ranked technical
+    // questions by CV-skill overlap, so a "Customer Support Executive"
+    // interview asked about OOP — the greeting named one job while
+    // the questions tested another. For non-technical roles the
+    // technical slots are filled with behavioral/situational questions.
+    const nonTechnical = isNonTechnicalRole(input.jobTitle);
     const technical = byCategory("technical")
       .map((q) => ({
         q,
         score: q.roleKeywords.filter((k) => skillTokens.has(k)).length,
       }))
       .sort((a, b) => b.score - a.score || a.q.id - b.q.id);
-    const techWanted = Math.min(
-      technical.length,
-      Math.max(1, Math.round((count - 1) * 0.6))
-    );
+    const techWanted = nonTechnical
+      ? 0
+      : Math.min(
+          technical.length,
+          Math.max(1, Math.round((count - 1) * 0.6))
+        );
     for (let i = 0; i < techWanted; i++) picked.push(technical[i].q);
 
     // 3. Fill the remainder: localized behavioral first (seeded shuffle),
     // then English behavioral/situational when the localized bank runs out.
-    const localRest = [...localByCategory("behavioral")];
-    for (let i = localRest.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [localRest[i], localRest[j]] = [localRest[j], localRest[i]];
-    }
-    const englishRest = [...byCategory("behavioral"), ...byCategory("situational")];
-    for (let i = englishRest.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [englishRest[i], englishRest[j]] = [englishRest[j], englishRest[i]];
-    }
+    // M-B21: within each group the entries are ranked by role fit
+    // (SOFT_MATCH_KEYWORDS vs the skill/description tokens + CV-profile
+    // boosts) instead of pure shuffle — a DevOps-flavoured description
+    // surfaces the failed-deployment scenario, a senior CV surfaces
+    // leadership/mentoring, a fresh graduate surfaces fast learning.
+    // The seeded shuffle still runs first so ties break deterministically.
+    const rankSoft = (entries: BankEntry[]): BankEntry[] => {
+      const shuffled = [...entries];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return [...shuffled].sort(
+        (a, b) =>
+          softScore(b, SOFT_MATCH_KEYWORDS) - softScore(a, SOFT_MATCH_KEYWORDS)
+      );
+    };
+    const localRest = rankSoft(localByCategory("behavioral"));
+    const englishRest = rankSoft([
+      ...byCategory("behavioral"),
+      ...byCategory("situational"),
+    ]);
     const rest = local ? [...localRest, ...englishRest] : englishRest;
     const remaining = count - picked.length;
     for (let i = 0; i < remaining && i < rest.length; i++) {
@@ -343,7 +465,7 @@ function sentencesOf(text: string): string[] {
 /**
  * Phase D: hand-written keyword translations for rubric-hint matching.
  * Coverage is deliberately small (~25 common interview keywords) and
- * documented as "partial" in LANGUAGE_SUPPORT.md — it lets an Urdu answer
+ * documented as "partial" in server/lib/languages.ts — it lets an Urdu answer
  * to an Urdu question earn relevance honestly, without pretending we
  * translated the whole rubric.
  */

@@ -13,6 +13,7 @@ import {
   canTransition,
   isInterviewStatus,
   StateError,
+  StaleStateError,
 } from "./interviewState.js";
 
 describe("interview state machine", () => {
@@ -82,5 +83,18 @@ describe("interview state machine", () => {
     expect(isInterviewStatus("nonsense")).toBe(false);
     expect(isInterviewStatus(null)).toBe(false);
     expect(isInterviewStatus(42)).toBe(false);
+  });
+
+  it("StaleStateError is a StateError (routes map it to 409) with a reload message", () => {
+    const err = new StaleStateError("created", "asking");
+    expect(err).toBeInstanceOf(StateError);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.name).toBe("StaleStateError");
+    expect(err.from).toBe("created");
+    expect(err.to).toBe("asking");
+    expect(err.message).toMatch(/changed state/);
+    expect(err.message).toMatch(/reload and retry/);
+    // Not the generic illegal-transition wording: the move itself was legal.
+    expect(err.message).not.toMatch(/Illegal interview transition/);
   });
 });
