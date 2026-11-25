@@ -1,33 +1,53 @@
 /**
- * AI CV Builder (protected): guided CV creation with live preview.
+ * AI CV Builder (protected page, inside the slim AppShell).
  *
- * - Documents are stored server-side (/api/v1/cv-builder): create, rename,
- *   edit, duplicate, delete. Every section is editable; freshers can leave
- *   experience empty — nothing forces invented history.
- * - "AI assist" buttons call the provider's buildCVSection (Gemini when
- *   configured). In template/demo mode the server returns 503 and the UI
- *   says so honestly — suggestions are never faked.
- * - Three CSS-only templates: modern, minimal, professional.
- * - Download PDF produces a real text-based PDF from the structured
- *   content (jsPDF, client/src/lib/cvPdf.ts). Download HTML keeps the
- *   standalone-file option. Print shows only the CV preview, via the
- *   @media print rule below — not the editor chrome.
- * - "Import from uploaded CV" seeds a new document from an uploaded CV's
- *   extracted/corrected fields (POST /api/v1/cv-builder/import-from-cv);
- *   corrections win, nothing is invented.
+ * Flow, in three steps shown at the top of the page:
+ *   1. Style  — pick one of 4 professional styles (Classic, Modern,
+ *               Minimal, Executive) from cards with mini drawings.
+ *   2. Details — fill in the form; the white A4 preview on the right
+ *               updates live in the chosen style. "Change style" goes
+ *               back to step 1 at any time.
+ *   3. Download — a real text PDF in the same style (cvPdf.ts), an HTML
+ *               file made from the preview itself, or Print.
+ *
+ * Data: documents are stored server-side (/api/v1/cv-builder) — create,
+ * rename, save, duplicate, delete, and "Import from uploaded CV", which
+ * seeds a document from the parsed CV (nothing invented). The live
+ * interview end screen opens /cv-builder?doc=<id> for a just-imported CV,
+ * which starts at the style step.
+ *
+ * HONESTY: AI assist only rephrases the user's own points. When no AI
+ * provider is configured the server answers 503 and the message is shown
+ * as-is — suggestions are never faked, and every suggestion is editable.
+ *
+ * Look: the page chrome uses the site's shared tokens (site.css: --li-*,
+ * --mm-font, pill buttons) via CvBuilder.css; the CV sheet is CvPaper.css.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
 import {
   buildCvPdf,
+  cvFileBase,
   cvPdfFilename,
   cvPdfToBlob,
+  emptyCvPdfContent,
   type CvPdfContent,
 } from "../lib/cvPdf";
-import { FONT, useTheme } from "./theme";
+import {
+  CV_STYLES,
+  DEFAULT_CV_STYLE,
+  getCvStyle,
+  normalizeCvStyle,
+  type CvStyleId,
+} from "../lib/cvStyles";
+import { CvPaper, StyleThumb } from "./CvPreview";
+import paperCss from "./CvPaper.css?raw";
+import "./CvBuilder.css";
+
+type CvContent = CvPdfContent;
 
 interface DocSummary {
   id: number;
@@ -35,28 +55,19 @@ interface DocSummary {
   template: string;
   updatedAt: string;
 }
-
-interface UploadedCvSummary {
-  id: number;
-  originalFilename: string;
-}
-
-/** Builder content shape — shared with the PDF generator (cvPdf.ts). */
-type CvContent = CvPdfContent;
 interface DocFull extends DocSummary {
   content: CvContent | null;
   createdAt: string;
+}
+interface UploadedCvSummary {
+  id: number;
+  originalFilename: string;
 }
 interface AssistSuggestion {
   heading: string;
   lines: string[];
 }
-
-const TEMPLATES = [
-  { value: "modern", label: "Modern" },
-  { value: "minimal", label: "Minimal" },
-  { value: "professional", label: "Professional" },
-];
+type Step = "style" | "details";
 
 const ASSISTABLE: { section: string; label: string }[] = [
   { section: "summary", label: "Summary" },
@@ -65,23 +76,6 @@ const ASSISTABLE: { section: string; label: string }[] = [
   { section: "projects", label: "Project descriptions" },
 ];
 
-function emptyContent(): CvContent {
-  return {
-    fullName: "",
-    email: "",
-    phone: "",
-    headline: "",
-    summary: "",
-    targetRole: "",
-    education: [],
-    skills: [],
-    projects: [],
-    experience: [],
-    certifications: [],
-    languages: [],
-  };
-}
-
 function splitLines(v: string): string[] {
   return v
     .split("\n")
@@ -89,199 +83,114 @@ function splitLines(v: string): string[] {
     .filter(Boolean);
 }
 
-const row2: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "1fr 1fr",
-  gap: "0.6rem",
-};
-
-const layout: CSSProperties = {
-  display: "grid",
-  // Task 10 (issue #7): fixed 300px + 1fr overflowed on narrower
-  // screens; minmax(0, …) lets both columns shrink instead of
-  // pushing the editor off-screen.
-  gridTemplateColumns: "minmax(0, 300px) minmax(0, 1fr)",
-  gap: "1rem",
-  alignItems: "start",
-};
-
-const editorPreview: CSSProperties = {
-  display: "grid",
-  // Task 10 (issue #7): editor + preview side by side when there is
-  // room, stacked when there is not — instead of two squeezed
-  // half-width columns on every screen.
-  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-  gap: "1rem",
-  alignItems: "start",
-};
-
-/**
- * Task 05 (H-7): printing must show ONLY the CV preview, not the whole
- * builder page (editor, document list, buttons). The preview root carries
- * className "cv-print-area"; everything else is hidden in print.
- */
-const PRINT_CSS = `
-@media print {
-  body * { visibility: hidden !important; }
-  .cv-print-area, .cv-print-area * { visibility: visible !important; }
-  .cv-print-area {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 100% !important;
-    border: none !important;
-    border-radius: 0 !important;
-  }
+function splitComma(v: string): string[] {
+  return v
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
-`;
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Save a Blob as a file through a temporary link. */
+function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Standalone HTML file = the preview's own markup + the paper CSS. */
+function buildStandaloneHtml(title: string, sheetHtml: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<style>
+body{margin:0;padding:24px;background:#eef0f3}
+.page{max-width:794px;margin:0 auto;box-shadow:0 10px 40px rgba(0,0,0,.12)}
+@page{size:A4;margin:0}
+@media print{body{padding:0;background:#fff}.page{max-width:none;box-shadow:none}}
+${paperCss}
+</style></head><body><div class="page">${sheetHtml}</div></body></html>`;
+}
 
 export default function CvBuilder() {
-  const { styles, tokens } = useTheme();
-  const pageWrap = styles.pageWrap;
-  const card: CSSProperties = {
-    ...styles.card,
-    margin: "2rem auto",
-    padding: "2rem",
-  };
-  const title: CSSProperties = {
-    margin: "0 0 0.4rem",
-    fontSize: "1.6rem",
-    color: tokens.text,
-  };
-  const subtitle: CSSProperties = {
-    margin: "0 0 1.5rem",
-    color: tokens.textSecondary,
-  };
-  const label: CSSProperties = {
-    display: "block",
-    fontSize: "0.85rem",
-    fontWeight: 600,
-    margin: "0.9rem 0 0.3rem",
-    color: tokens.text,
-  };
-  const input = styles.input;
-  const button: CSSProperties = {
-    ...styles.buttonPrimary,
-    width: "100%",
-    marginTop: "1.25rem",
-  };
-  const buttonDisabled: CSSProperties = {
-    ...button,
-    opacity: 0.55,
-    cursor: "not-allowed",
-  };
-  const errorBox: CSSProperties = {
-    marginTop: "1rem",
-    padding: "0.7rem 0.9rem",
-    borderRadius: 8,
-    background: "rgba(220, 38, 38, 0.10)",
-    color: tokens.danger,
-    border: "1px solid rgba(220, 38, 38, 0.35)",
-    fontSize: "0.9rem",
-  };
-  const successBox: CSSProperties = {
-    marginTop: "1rem",
-    padding: "0.7rem 0.9rem",
-    borderRadius: 8,
-    background: "rgba(22, 163, 74, 0.10)",
-    color: tokens.success,
-    border: "1px solid rgba(22, 163, 74, 0.35)",
-    fontSize: "0.9rem",
-  };
-  const link: CSSProperties = { color: tokens.link, fontWeight: 600 };
-  const sectionHead: CSSProperties = {
-    margin: "1.4rem 0 0.6rem",
-    fontSize: "1rem",
-    fontWeight: 700,
-    color: tokens.text,
-  };
-  const smallBtn: CSSProperties = {
-    // Task 10 (issue #7): smallBtn used to spread ...button, whose
-    // width is 100% — so EVERY "small" button (template picker, action
-    // row, AI assist, Create) rendered as a full-width bar, stacked
-    // into a wall of wide buttons with the labels hard to scan. A small
-    // button sizes to its label.
-    ...styles.buttonPrimary,
-    width: "auto",
-    marginTop: 0,
-    padding: "0.35rem 0.7rem",
-    fontSize: "0.82rem",
-  };
-  const dangerBtn: CSSProperties = {
-    ...smallBtn,
-    background: "rgba(220, 38, 38, 0.10)",
-    color: tokens.danger,
-    border: "1px solid rgba(220, 38, 38, 0.35)",
-  };
-  const assistBox: CSSProperties = {
-    background: "rgba(59, 130, 246, 0.10)",
-    border: "1px solid rgba(59, 130, 246, 0.35)",
-    borderRadius: 10,
-    padding: "0.8rem",
-    marginTop: "0.6rem",
-    fontSize: "0.88rem",
-  };
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
-  // Live interview end screen opens /cv-builder?doc=<id> (a document
-  // just imported from the uploaded CV) — select that one first.
   const [searchParams] = useSearchParams();
   const docParam = Number(searchParams.get("doc"));
-  const [content, setContent] = useState<CvContent>(emptyContent());
+  const [content, setContent] = useState<CvContent>(emptyCvPdfContent());
   const [docTitle, setDocTitle] = useState("");
-  const [template, setTemplate] = useState("modern");
+  const [template, setTemplate] = useState<CvStyleId>(DEFAULT_CV_STYLE);
+
+  // Step 1 state: which card is selected, and whether picking a style
+  // creates a NEW document (true) or restyles the open one (false).
+  const [step, setStep] = useState<Step>("details");
+  const [chosenStyle, setChosenStyle] = useState<CvStyleId>(DEFAULT_CV_STYLE);
+  const [creatingNew, setCreatingNew] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [assistSection, setAssistSection] = useState<string | null>(null);
   const [assistBullets, setAssistBullets] = useState("");
   const [assistLoading, setAssistLoading] = useState(false);
   const [suggestion, setSuggestion] = useState<AssistSuggestion | null>(null);
-  const [newTitle, setNewTitle] = useState("");
-  const [uploadedCvs, setUploadedCvs] = useState<UploadedCvSummary[] | null>(
-    null
-  );
+  const [uploadedCvs, setUploadedCvs] = useState<UploadedCvSummary[] | null>(null);
   const [importCvId, setImportCvId] = useState("");
-  const [importing, setImporting] = useState(false);
-  // M-B27: the delete-document confirmation is an in-app modal, not
-  // window.confirm — the pending flag waits here until confirmed.
   const [pendingDelete, setPendingDelete] = useState(false);
 
   const initialized = useRef(false);
-  const loadUploadedCvs = useCallback(async () => {
-    try {
-      const data = await api<{ cvs: UploadedCvSummary[] }>("/api/v1/cvs");
-      setUploadedCvs(data.cvs);
-    } catch {
-      // Import is optional — a failed list load hides the section rather
-      // than breaking the whole builder page.
-      setUploadedCvs(null);
-    }
-  }, []);
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  // ---- loading ---------------------------------------------------------
 
   useEffect(() => {
-    loadUploadedCvs();
-  }, [loadUploadedCvs]);
+    api<{ cvs: UploadedCvSummary[] }>("/api/v1/cvs")
+      .then((data) => setUploadedCvs(data.cvs))
+      // Import is optional — a failed list just hides that control.
+      .catch(() => setUploadedCvs(null));
+  }, []);
+
+  const startNewCv = useCallback(() => {
+    setCreatingNew(true);
+    setChosenStyle(DEFAULT_CV_STYLE);
+    setStep("style");
+  }, []);
+
+  /** First load: open ?doc=<id> at the style step, else the newest CV. */
   const loadList = useCallback(async () => {
     try {
       const data = await api<{ documents: DocSummary[] }>("/api/v1/cv-builder");
       setDocs(data.documents);
       if (!initialized.current) {
         initialized.current = true;
-        const wanted =
-          Number.isInteger(docParam) && docParam > 0
-            ? data.documents.find((d) => d.id === docParam)
-            : undefined;
-        if (wanted) setActiveId(wanted.id);
-        else if (data.documents.length > 0) setActiveId(data.documents[0].id);
+        const wanted = data.documents.find((d) => d.id === docParam);
+        if (wanted) {
+          setActiveId(wanted.id);
+          setChosenStyle(normalizeCvStyle(wanted.template));
+          setStep("style");
+        } else if (data.documents.length > 0) {
+          setActiveId(data.documents[0].id);
+        } else {
+          startNewCv();
+        }
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load documents.");
     } finally {
       setLoading(false);
     }
-  }, [docParam]);
+  }, [docParam, startNewCv]);
 
   useEffect(() => {
     loadList();
@@ -289,15 +198,12 @@ export default function CvBuilder() {
 
   const loadDoc = useCallback(async (id: number) => {
     setError(null);
-    setNotice(null);
     setSuggestion(null);
     try {
-      const data = await api<{ document: DocFull }>(
-        `/api/v1/cv-builder/${id}`
-      );
+      const data = await api<{ document: DocFull }>(`/api/v1/cv-builder/${id}`);
       setDocTitle(data.document.title);
-      setTemplate(data.document.template);
-      setContent({ ...emptyContent(), ...(data.document.content ?? {}) });
+      setTemplate(normalizeCvStyle(data.document.template));
+      setContent({ ...emptyCvPdfContent(), ...(data.document.content ?? {}) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load document.");
     }
@@ -311,24 +217,59 @@ export default function CvBuilder() {
     setContent((c) => ({ ...c, [key]: value }));
   }
 
-  async function handleCreate() {
+  /** Keep the "My CVs" list in sync after a save / create. */
+  function upsertSummary(d: DocSummary) {
+    const summary = { id: d.id, title: d.title, template: d.template, updatedAt: d.updatedAt };
+    setDocs((list) => {
+      const all = list ?? [];
+      return all.some((x) => x.id === d.id)
+        ? all.map((x) => (x.id === d.id ? summary : x))
+        : [summary, ...all];
+    });
+  }
+
+  // ---- step 1: style ----------------------------------------------------
+
+  /** Confirm the selected style: create a new CV, or restyle the open one. */
+  async function confirmStyle() {
+    setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      const data = await api<{ document: DocFull }>("/api/v1/cv-builder", {
-        method: "POST",
-        body: JSON.stringify({
-          title: newTitle.trim() || "Untitled CV",
-          template: "modern",
-        }),
-      });
-      setNewTitle("");
-      setDocs((d) => [data.document, ...(d ?? [])]);
-      setActiveId(data.document.id);
-      setNotice("CV created.");
+      if (creatingNew || activeId === null) {
+        const data = await api<{ document: DocFull }>("/api/v1/cv-builder", {
+          method: "POST",
+          body: JSON.stringify({ title: newTitle.trim() || "My CV", template: chosenStyle }),
+        });
+        upsertSummary(data.document);
+        setNewTitle("");
+        setActiveId(data.document.id);
+        setNotice(`${getCvStyle(chosenStyle).label} CV created — now add your details.`);
+      } else {
+        const data = await api<{ document: DocFull }>(`/api/v1/cv-builder/${activeId}`, {
+          method: "PUT",
+          body: JSON.stringify({ template: chosenStyle }),
+        });
+        upsertSummary(data.document);
+        setTemplate(chosenStyle);
+        setNotice(`Style changed to ${getCvStyle(chosenStyle).label}.`);
+      }
+      setCreatingNew(false);
+      setStep("details");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create CV.");
+      setError(e instanceof Error ? e.message : "Failed to apply the style.");
+    } finally {
+      setBusy(false);
     }
   }
+
+  function openStylePicker() {
+    setCreatingNew(false);
+    setChosenStyle(template);
+    setStep("style");
+  }
+
+  // ---- step 2: document actions ---------------------------------------
 
   async function handleSave() {
     if (activeId === null) return;
@@ -336,25 +277,11 @@ export default function CvBuilder() {
     setError(null);
     setNotice(null);
     try {
-      const data = await api<{ document: DocFull }>(
-        `/api/v1/cv-builder/${activeId}`,
-        {
-          method: "PUT",
-          body: JSON.stringify({ title: docTitle, template, content }),
-        }
-      );
-      setDocs((d) =>
-        (d ?? []).map((x) =>
-          x.id === activeId
-            ? {
-                ...x,
-                title: data.document.title,
-                template: data.document.template,
-                updatedAt: data.document.updatedAt,
-              }
-            : x
-        )
-      );
+      const data = await api<{ document: DocFull }>(`/api/v1/cv-builder/${activeId}`, {
+        method: "PUT",
+        body: JSON.stringify({ title: docTitle, template, content }),
+      });
+      upsertSummary(data.document);
       setNotice("Draft saved.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save.");
@@ -370,7 +297,7 @@ export default function CvBuilder() {
         `/api/v1/cv-builder/${activeId}/duplicate`,
         { method: "POST" }
       );
-      setDocs((d) => [data.document, ...(d ?? [])]);
+      upsertSummary(data.document);
       setActiveId(data.document.id);
       setNotice("Duplicated.");
     } catch (e) {
@@ -378,24 +305,66 @@ export default function CvBuilder() {
     }
   }
 
-  // M-B27: open the modal; the DELETE runs only from its onConfirm.
-  async function handleDelete() {
-    if (activeId === null) return;
-    setPendingDelete(true);
-  }
-
   async function performDelete() {
     if (activeId === null) return;
     try {
       await api(`/api/v1/cv-builder/${activeId}`, { method: "DELETE" });
-      setDocs((d) => (d ?? []).filter((x) => x.id !== activeId));
-      setActiveId(null);
-      setContent(emptyContent());
+      const rest = (docs ?? []).filter((x) => x.id !== activeId);
+      setDocs(rest);
+      setContent(emptyCvPdfContent());
       setNotice("Deleted.");
+      if (rest.length > 0) setActiveId(rest[0].id);
+      else {
+        setActiveId(null);
+        startNewCv();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete.");
     }
   }
+
+  /** Import from an uploaded CV → new document → pick its style first. */
+  async function handleImport() {
+    const cvId = Number(importCvId);
+    if (!cvId) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await api<{
+        document: DocFull;
+        importedFrom: {
+          originalFilename: string;
+          fieldsImported: number;
+          experienceYears: number | null;
+          usedCorrections: boolean;
+        };
+      }>("/api/v1/cv-builder/import-from-cv", {
+        method: "POST",
+        body: JSON.stringify({ cvId }),
+      });
+      upsertSummary(data.document);
+      setActiveId(data.document.id);
+      setImportCvId("");
+      setCreatingNew(false);
+      setChosenStyle(normalizeCvStyle(data.document.template));
+      setStep("style");
+      const imp = data.importedFrom;
+      setNotice(
+        `Imported ${imp.fieldsImported} detail${imp.fieldsImported === 1 ? "" : "s"} from "${imp.originalFilename}"${imp.usedCorrections ? " (your corrections)" : ""}. ` +
+          (imp.experienceYears !== null
+            ? `${imp.experienceYears} year${imp.experienceYears === 1 ? "" : "s"} of experience noted in the headline — add each role under Experience. `
+            : "Add your roles under Experience. ") +
+          "Pick a style, then review everything before saving."
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to import CV.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ---- AI assist (honest: 503 message shown as-is, never faked) --------
 
   async function handleAssist(section: string) {
     const bullets = splitLines(assistBullets);
@@ -407,22 +376,17 @@ export default function CvBuilder() {
     setError(null);
     setSuggestion(null);
     try {
-      const data = await api<{ suggestion: AssistSuggestion }>(
-        "/api/v1/cv-builder/assist",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            section,
-            userBullets: bullets,
-            targetRole: content.targetRole || undefined,
-          }),
-        }
-      );
+      const data = await api<{ suggestion: AssistSuggestion }>("/api/v1/cv-builder/assist", {
+        method: "POST",
+        body: JSON.stringify({
+          section,
+          userBullets: bullets,
+          targetRole: content.targetRole || undefined,
+        }),
+      });
       setSuggestion(data.suggestion);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "AI assist failed. Try again."
-      );
+      setError(e instanceof Error ? e.message : "AI assist failed. Try again.");
     } finally {
       setAssistLoading(false);
     }
@@ -432,116 +396,45 @@ export default function CvBuilder() {
     if (!suggestion) return;
     const text = suggestion.lines.join("\n");
     if (section === "summary") set("summary", text);
-    else if (section === "skills")
-      set("skills", [...content.skills, ...suggestion.lines]);
+    else if (section === "skills") set("skills", [...content.skills, ...suggestion.lines]);
     else if (section === "experience")
-      set("experience", [
-        ...content.experience,
-        {
-          title: "",
-          company: "",
-          years: "",
-          details: text,
-        },
-      ]);
+      set("experience", [...content.experience, { title: "", company: "", years: "", details: text }]);
     else if (section === "projects")
-      set("projects", [
-        ...content.projects,
-        { name: suggestion.heading || "Project", description: text },
-      ]);
+      set("projects", [...content.projects, { name: suggestion.heading || "Project", description: text }]);
     setSuggestion(null);
     setAssistBullets("");
     setNotice("Suggestion applied — review and edit it before saving.");
   }
 
-  async function handleImport() {
-    const cvId = Number(importCvId);
-    if (!cvId) return;
-    setImporting(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const data = await api<{
-        document: DocFull;
-        importedFrom: {
-          cvId: number;
-          originalFilename: string;
-          fieldsImported: number;
-          experienceYears: number | null;
-          usedCorrections: boolean;
-        };
-      }>("/api/v1/cv-builder/import-from-cv", {
-        method: "POST",
-        body: JSON.stringify({ cvId }),
-      });
-      setDocs((d) => [
-        {
-          id: data.document.id,
-          title: data.document.title,
-          template: data.document.template,
-          updatedAt: data.document.updatedAt,
-        },
-        ...(d ?? []),
-      ]);
-      setActiveId(data.document.id);
-      setImportCvId("");
-      const imp = data.importedFrom;
-      setNotice(
-        `Imported ${imp.fieldsImported} detail${imp.fieldsImported === 1 ? "" : "s"} from "${imp.originalFilename}"${imp.usedCorrections ? " (your corrections)" : ""}. ` +
-          (imp.experienceYears !== null
-            ? `${imp.experienceYears} year${imp.experienceYears === 1 ? "" : "s"} of experience noted in the headline — add each role under Experience. `
-            : "Add your roles under Experience. ") +
-          "Review everything before saving."
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to import CV.");
-    } finally {
-      setImporting(false);
-    }
-  }
+  // ---- step 3: downloads -------------------------------------------------
 
-  /** Real PDF export (Task 05 H-7): text-based PDF from the structured
-   *  content — not a screenshot, so the text stays selectable. */
+  /** Real text PDF in the chosen style (selectable text, A4). */
   function downloadPdf() {
-    const doc = buildCvPdf(content);
-    const blob = cvPdfToBlob(doc);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = cvPdfFilename(content, docTitle);
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(cvPdfToBlob(buildCvPdf(content, template)), cvPdfFilename(content, docTitle));
   }
 
+  /** HTML file made from the live preview markup, so it matches exactly. */
   function downloadHtml() {
-    const html = buildStandaloneHtml(docTitle || "CV", content, template);
-    const blob = new Blob([html], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(content.fullName || docTitle || "cv").replace(/[^\w\-]+/g, "-")}.html`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    const sheet = sheetRef.current?.innerHTML ?? "";
+    const html = buildStandaloneHtml(content.fullName || docTitle || "CV", sheet);
+    saveBlob(new Blob([html], { type: "text/html" }), `${cvFileBase(content, docTitle)}.html`);
   }
+
+  // ---- render ------------------------------------------------------------
 
   if (loading) {
-    return (
-      <div style={pageWrap}>
-        <p style={{ color: tokens.textSecondary, fontFamily: FONT }}>Loading CV builder…</p>
-      </div>
-    );
+    return <p className="cvb mm-note">Loading CV builder…</p>;
   }
 
+  const hasDocs = (docs ?? []).length > 0;
+
   return (
-    <div style={pageWrap}>
-      <style>{PRINT_CSS}</style>
+    <div className="cvb">
+      {/* Paper CSS is injected once here and embedded in the HTML download. */}
+      <style>{paperCss}</style>
       <ConfirmModal
         open={pendingDelete}
-        title="Delete document?"
+        title="Delete this CV?"
         message={`Delete "${docTitle}"? This cannot be undone.`}
         confirmLabel="Delete"
         onConfirm={() => {
@@ -550,684 +443,475 @@ export default function CvBuilder() {
         }}
         onCancel={() => setPendingDelete(false)}
       />
-      <main style={{ ...card, maxWidth: 1180 }}>
-        <h1 style={title}>AI CV Builder</h1>
-        <p style={subtitle}>
-          Build your CV section by section, preview it live, and download it
-          as a real PDF (or as HTML). AI suggestions only rephrase{" "}
-          <em>your</em> facts — never invent degrees, employers, or skills.
-        </p>
-        {error && (
-          <div style={errorBox} role="alert">
-            {error}
-          </div>
-        )}
-        {notice && <div style={successBox} role="status">{notice}</div>}
 
-        <div style={layout}>
-          {/* Document list */}
-          <aside>
-            <h2 style={{ ...sectionHead, marginTop: 0 }}>My CVs</h2>
-            {(docs ?? []).map((d) => (
+      <header className="cvb-top">
+        <div>
+          <p className="mm-kicker">CV Builder</p>
+          <h1 className="cvb-title">A professional CV in minutes</h1>
+          <p className="cvb-lead">
+            Pick a style, add your details, download a real PDF. AI only
+            rephrases <em>your</em> facts — it never invents degrees,
+            employers or skills.
+          </p>
+        </div>
+        <ol className="cvb-steps" aria-label="Steps">
+          <li className={step === "style" ? "is-on" : ""}>
+            <b>1</b>Style
+          </li>
+          <li className={step === "details" ? "is-on" : ""}>
+            <b>2</b>Details
+          </li>
+          <li>
+            <b>3</b>Download
+          </li>
+        </ol>
+      </header>
+
+      {error && (
+        <div className="mm-alert mm-alert-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="mm-alert mm-alert-ok" role="status">
+          {notice}
+        </div>
+      )}
+
+      {/* My CVs + new + import */}
+      <div className="cvb-docbar">
+        {hasDocs && (
+          <>
+            <span className="cvb-docbar-label">My CVs</span>
+            <select
+              className="mm-input"
+              value={activeId ?? ""}
+              onChange={(e) => {
+                setActiveId(Number(e.target.value));
+                setCreatingNew(false);
+                setStep("details");
+              }}
+              aria-label="Open a saved CV"
+            >
+              {(docs ?? []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title} · {getCvStyle(d.template).label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        <button type="button" className="li-chip" onClick={startNewCv}>
+          + New CV
+        </button>
+        <span className="cvb-docbar-sep" />
+        {uploadedCvs && uploadedCvs.length > 0 ? (
+          <>
+            <select
+              className="mm-input"
+              value={importCvId}
+              onChange={(e) => setImportCvId(e.target.value)}
+              aria-label="Uploaded CV to import"
+            >
+              <option value="">Import from an uploaded CV…</option>
+              {uploadedCvs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.originalFilename}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="li-chip"
+              onClick={handleImport}
+              disabled={!importCvId || busy}
+            >
+              Import
+            </button>
+          </>
+        ) : (
+          <span className="cvb-docbar-label">
+            Upload a CV on the{" "}
+            <Link to="/live-interview" className="mm-text-link">
+              interview page
+            </Link>{" "}
+            to import it here.
+          </span>
+        )}
+      </div>
+
+      {step === "style" ? (
+        /* ---- Step 1: choose a style ---- */
+        <section aria-labelledby="cvb-style-h">
+          <div className="cvb-picker-head">
+            <div>
+              <h2 id="cvb-style-h" className="cvb-h2">
+                Choose a CV style
+              </h2>
+              <p className="cvb-sub">
+                You can change it any time — your details stay the same.
+              </p>
+            </div>
+          </div>
+          <div className="cvb-styles" role="radiogroup" aria-label="CV style">
+            {CV_STYLES.map((s) => (
               <button
-                key={d.id}
+                key={s.id}
                 type="button"
-                onClick={() => setActiveId(d.id)}
-                style={{
-                  display: "block",
-                  width: "100%",
-                  textAlign: "left",
-                  padding: "0.6rem 0.7rem",
-                  marginBottom: "0.4rem",
-                  borderRadius: 10,
-                  border:
-                    d.id === activeId
-                      ? `1px solid ${tokens.accent}`
-                      : `1px solid ${tokens.border}`,
-                  background: d.id === activeId ? "rgba(59, 130, 246, 0.10)" : tokens.card,
-                  cursor: "pointer",
-                  fontFamily: FONT,
-                }}
+                role="radio"
+                aria-checked={chosenStyle === s.id}
+                className={`cvb-style${chosenStyle === s.id ? " is-on" : ""}`}
+                onClick={() => setChosenStyle(s.id)}
               >
-                <strong style={{ display: "block", fontSize: "0.92rem" }}>
-                  {d.title}
-                </strong>
-                <span style={{ fontSize: "0.78rem", color: tokens.textSecondary }}>
-                  {d.template}
+                <StyleThumb style={s.id} />
+                <span className="cvb-style-name">
+                  {s.label}
+                  <span className="cvb-style-tick" aria-hidden="true">
+                    {chosenStyle === s.id && (
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 12l5 5 9-10" />
+                      </svg>
+                    )}
+                  </span>
                 </span>
+                <span className="cvb-style-blurb">{s.blurb}</span>
               </button>
             ))}
-            {(docs ?? []).length === 0 && (
-              <p style={{ color: tokens.textSecondary, fontSize: "0.9rem" }}>
-                No CVs yet — create your first one below.
-              </p>
+          </div>
+          <div className="cvb-picker-foot">
+            {(creatingNew || activeId === null) && (
+              <div className="mm-field">
+                <label className="mm-label" htmlFor="cvb-new-title">
+                  CV name (only you see this)
+                </label>
+                <input
+                  id="cvb-new-title"
+                  className="mm-input"
+                  placeholder="My CV"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                />
+              </div>
             )}
-            <div style={{ display: "flex", gap: "0.4rem", marginTop: "0.6rem" }}>
-              <input
-                style={{ ...input, flex: 1 }}
-                placeholder="New CV title"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                aria-label="New CV title"
-              />
-              <button type="button" style={smallBtn} onClick={handleCreate}>
-                Create
+            <button type="button" className="mm-pill-sm" onClick={confirmStyle} disabled={busy}>
+              {busy ? "Please wait…" : `Continue with ${getCvStyle(chosenStyle).label}`}
+            </button>
+            {activeId !== null && (
+              <button type="button" className="li-chip" onClick={() => { setCreatingNew(false); setStep("details"); }}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </section>
+      ) : activeId === null ? (
+        <p className="cvb-empty">Open a saved CV above, or start a new one.</p>
+      ) : (
+        /* ---- Step 2: details + live preview ---- */
+        <>
+          <div className="cvb-toolbar">
+            <input
+              className="mm-input"
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              aria-label="CV name"
+            />
+            <div className="cvb-row">
+              <button type="button" className="li-chip" onClick={handleDuplicate}>
+                Duplicate
+              </button>
+              <button type="button" className="li-chip cvb-danger" onClick={() => setPendingDelete(true)}>
+                Delete
+              </button>
+              <button type="button" className="mm-pill-sm" onClick={handleSave} disabled={saving}>
+                {saving ? "Saving…" : "Save draft"}
               </button>
             </div>
-            <h2 style={sectionHead}>Import from uploaded CV</h2>
-            {uploadedCvs === null ? (
-              <p style={{ color: tokens.textSecondary, fontSize: "0.85rem" }}>
-                Uploaded CVs could not be loaded — you can still build a CV
-                from scratch.
-              </p>
-            ) : uploadedCvs.length === 0 ? (
-              <p style={{ color: tokens.textSecondary, fontSize: "0.85rem" }}>
-                No uploaded CVs yet — upload one on the{" "}
-                <Link to="/live-interview" style={link}>
-                  interview
-                </Link>{" "}
-                page first.
-              </p>
-            ) : (
-              <>
-                <select
-                  style={{ ...input, marginBottom: "0.4rem" }}
-                  value={importCvId}
-                  onChange={(e) => setImportCvId(e.target.value)}
-                  aria-label="Uploaded CV to import"
-                >
-                  <option value="">Choose an uploaded CV…</option>
-                  {uploadedCvs.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.originalFilename}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  style={importing ? buttonDisabled : smallBtn}
-                  onClick={handleImport}
-                  disabled={!importCvId || importing}
-                >
-                  {importing ? "Importing…" : "Import"}
-                </button>
-                <p style={{ fontSize: "0.82rem", color: tokens.textSecondary }}>
-                  Starts a new CV from the uploaded file's extracted details
-                  (your corrections win). Nothing is invented.
-                </p>
-              </>
-            )}
-            <p style={{ marginTop: "1rem", fontSize: "0.85rem" }}>
-              <Link to="/live-interview" style={link}>
-                ← Back to interview
-              </Link>
-            </p>
-          </aside>
+          </div>
 
-          {/* Editor + preview */}
-          <div>
-            {activeId === null ? (
-              <p style={{ color: tokens.textSecondary }}>
-                Select a CV on the left, or create a new one to start.
-              </p>
-            ) : (
-              <>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "0.5rem",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    marginBottom: "0.5rem",
-                  }}
-                >
-                  <input
-                    style={{ ...input, maxWidth: 260 }}
-                    value={docTitle}
-                    onChange={(e) => setDocTitle(e.target.value)}
-                    aria-label="CV title"
-                  />
-                  {TEMPLATES.map((t) => (
+          <div className="cvb-work">
+            <div className="cvb-form">
+              <Panel title="Personal details">
+                <Field label="Full name" value={content.fullName} onChange={(v) => set("fullName", v)} />
+                <div className="cvb-grid2">
+                  <Field label="Email" value={content.email} onChange={(v) => set("email", v)} />
+                  <Field label="Phone" value={content.phone} onChange={(v) => set("phone", v)} />
+                </div>
+                <Field
+                  label="Professional headline"
+                  value={content.headline}
+                  onChange={(v) => set("headline", v)}
+                  placeholder="e.g. Junior Full-Stack Developer"
+                />
+                <Field
+                  label="Target role"
+                  value={content.targetRole}
+                  onChange={(v) => set("targetRole", v)}
+                  placeholder="e.g. Frontend Developer"
+                />
+              </Panel>
+
+              <Panel title="Summary">
+                <Field
+                  label="2–4 sentences about you"
+                  value={content.summary}
+                  onChange={(v) => set("summary", v)}
+                  multiline
+                />
+              </Panel>
+
+              <Panel title="AI writing help" note="Needs a configured AI provider">
+                <p className="cvb-sub" style={{ marginTop: 0, marginBottom: 12 }}>
+                  Pick a section and list your own key points — the AI only
+                  rephrases them. Everything stays editable.
+                </p>
+                <div className="cvb-row">
+                  {ASSISTABLE.map((a) => (
                     <button
-                      key={t.value}
+                      key={a.section}
                       type="button"
-                      onClick={() => setTemplate(t.value)}
-                      style={{
-                        ...smallBtn,
-                        background:
-                          template === t.value ? tokens.accent : tokens.card,
-                        color: template === t.value ? "#ffffff" : tokens.text,
-                        border: `1px solid ${tokens.borderStrong}`,
+                      className={`li-chip${assistSection === a.section ? " is-on" : ""}`}
+                      onClick={() => {
+                        setAssistSection(a.section);
+                        setSuggestion(null);
                       }}
                     >
-                      {t.label}
+                      {a.label}
                     </button>
                   ))}
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "0.5rem",
-                    flexWrap: "wrap",
-                    marginBottom: "1rem",
-                  }}
-                >
-                  <button
-                    type="button"
-                    style={saving ? buttonDisabled : smallBtn}
-                    onClick={handleSave}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving…" : "Save draft"}
-                  </button>
-                  <button type="button" style={smallBtn} onClick={handleDuplicate}>
-                    Duplicate
-                  </button>
-                  <button type="button" style={smallBtn} onClick={downloadPdf}>
-                    Download PDF
-                  </button>
-                  <button type="button" style={smallBtn} onClick={downloadHtml}>
-                    Download HTML
-                  </button>
-                  <button
-                    type="button"
-                    style={smallBtn}
-                    onClick={() => window.print()}
-                  >
-                    Print
-                  </button>
-                  <button type="button" style={dangerBtn} onClick={handleDelete}>
-                    Delete
-                  </button>
-                </div>
-
-                <div style={editorPreview}>
-                  <div>
-                    <h2 style={sectionHead}>Personal info</h2>
-                    <label style={label}>Full name</label>
-                    <input
-                      style={input}
-                      value={content.fullName}
-                      onChange={(e) => set("fullName", e.target.value)}
-                    />
-                    <div style={row2}>
-                      <div>
-                        <label style={label}>Email</label>
-                        <input
-                          style={input}
-                          value={content.email}
-                          onChange={(e) => set("email", e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label style={label}>Phone</label>
-                        <input
-                          style={input}
-                          value={content.phone}
-                          onChange={(e) => set("phone", e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <label style={label}>Professional headline</label>
-                    <input
-                      style={input}
-                      value={content.headline}
-                      onChange={(e) => set("headline", e.target.value)}
-                      placeholder="e.g. CS student · React & Python"
-                    />
-                    <label style={label}>Target role</label>
-                    <input
-                      style={input}
-                      value={content.targetRole}
-                      onChange={(e) => set("targetRole", e.target.value)}
-                      placeholder="e.g. Frontend Developer"
-                    />
-
-                    <h2 style={sectionHead}>Summary</h2>
+                {assistSection && (
+                  <div style={{ marginTop: 12 }}>
                     <textarea
-                      style={{ ...input, minHeight: 90 }}
-                      value={content.summary}
-                      onChange={(e) => set("summary", e.target.value)}
-                      placeholder="2–4 sentences about you…"
+                      className="mm-input"
+                      value={assistBullets}
+                      onChange={(e) => setAssistBullets(e.target.value)}
+                      placeholder={"Your key points, one per line:\nBuilt a todo app in React\n6-month web dev course"}
+                      aria-label="Key points for AI assist"
                     />
-
-                    <h2 style={sectionHead}>AI writing assist</h2>
-                    <p style={{ fontSize: "0.85rem", color: tokens.textSecondary }}>
-                      Pick a section, list your key points (one per line), and
-                      get phrasing help. Requires a configured AI provider;
-                      everything stays editable.
-                    </p>
-                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                      {ASSISTABLE.map((a) => (
-                        <button
-                          key={a.section}
-                          type="button"
-                          onClick={() => {
-                            setAssistSection(a.section);
-                            setSuggestion(null);
-                          }}
-                          style={{
-                            ...smallBtn,
-                            background:
-                              assistSection === a.section
-                                ? tokens.accent
-                                : tokens.card,
-                            color:
-                              assistSection === a.section
-                                ? "#ffffff"
-                                : tokens.text,
-                            border: `1px solid ${tokens.borderStrong}`,
-                          }}
-                        >
-                          {a.label}
-                        </button>
+                    <button
+                      type="button"
+                      className="mm-pill-sm"
+                      style={{ marginTop: 10 }}
+                      onClick={() => handleAssist(assistSection)}
+                      disabled={assistLoading}
+                    >
+                      {assistLoading ? "Thinking…" : "Get AI suggestion"}
+                    </button>
+                  </div>
+                )}
+                {suggestion && assistSection && (
+                  <div className="cvb-assist">
+                    <strong>{suggestion.heading}</strong>
+                    <ul>
+                      {suggestion.lines.map((l, i) => (
+                        <li key={i}>{l}</li>
                       ))}
+                    </ul>
+                    <div className="cvb-row">
+                      <button type="button" className="mm-pill-sm" onClick={() => applySuggestion(assistSection)}>
+                        Use this
+                      </button>
+                      <button type="button" className="li-chip" onClick={() => setSuggestion(null)}>
+                        Dismiss
+                      </button>
                     </div>
-                    {assistSection && (
-                      <div style={{ marginTop: "0.6rem" }}>
-                        <textarea
-                          style={{ ...input, minHeight: 70 }}
-                          value={assistBullets}
-                          onChange={(e) => setAssistBullets(e.target.value)}
-                          placeholder={"Your key points, one per line:\n• Built a todo app in React\n• 6-month web dev course"}
-                          aria-label="Key points for AI assist"
-                        />
-                        <button
-                          type="button"
-                          style={assistLoading ? buttonDisabled : smallBtn}
-                          onClick={() => handleAssist(assistSection)}
-                          disabled={assistLoading}
-                        >
-                          {assistLoading ? "Thinking…" : "Get AI suggestion"}
-                        </button>
-                      </div>
-                    )}
-                    {suggestion && assistSection && (
-                      <div style={assistBox}>
-                        <strong>{suggestion.heading}</strong>
-                        <ul style={{ margin: "0.4rem 0", paddingLeft: "1.1rem" }}>
-                          {suggestion.lines.map((l, i) => (
-                            <li key={i}>{l}</li>
-                          ))}
-                        </ul>
-                        <div style={{ display: "flex", gap: "0.4rem" }}>
-                          <button
-                            type="button"
-                            style={smallBtn}
-                            onClick={() => applySuggestion(assistSection)}
-                          >
-                            Use this
-                          </button>
-                          <button
-                            type="button"
-                            style={smallBtn}
-                            onClick={() => setSuggestion(null)}
-                          >
-                            Dismiss
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <ListEditor
-                      title="Education"
-                      items={content.education}
-                      onChange={(v) => set("education", v)}
-                      fields={[
-                        { key: "school", label: "School / university" },
-                        { key: "degree", label: "Degree" },
-                        { key: "years", label: "Years" },
-                      ]}
-                      empty={{ school: "", degree: "", years: "" }}
-                    />
-                    <ListEditor
-                      title="Projects"
-                      items={content.projects}
-                      onChange={(v) => set("projects", v)}
-                      fields={[
-                        { key: "name", label: "Project name" },
-                        { key: "description", label: "Description" },
-                      ]}
-                      empty={{ name: "", description: "" }}
-                    />
-                    <ListEditor
-                      title="Experience (optional — leave empty if fresher)"
-                      items={content.experience}
-                      onChange={(v) => set("experience", v)}
-                      fields={[
-                        { key: "title", label: "Job title" },
-                        { key: "company", label: "Company" },
-                        { key: "years", label: "Years" },
-                        { key: "details", label: "What you did" },
-                      ]}
-                      empty={{ title: "", company: "", years: "", details: "" }}
-                    />
-
-                    <h2 style={sectionHead}>Skills (comma separated)</h2>
-                    <input
-                      style={input}
-                      value={content.skills.join(", ")}
-                      onChange={(e) =>
-                        set(
-                          "skills",
-                          e.target.value
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                        )
-                      }
-                      placeholder="React, Python, SQL"
-                    />
-                    <h2 style={sectionHead}>Certifications (comma separated)</h2>
-                    <input
-                      style={input}
-                      value={content.certifications.join(", ")}
-                      onChange={(e) =>
-                        set(
-                          "certifications",
-                          e.target.value
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                        )
-                      }
-                    />
-                    <h2 style={sectionHead}>Languages (comma separated)</h2>
-                    <input
-                      style={input}
-                      value={content.languages.join(", ")}
-                      onChange={(e) =>
-                        set(
-                          "languages",
-                          e.target.value
-                            .split(",")
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                        )
-                      }
-                      placeholder="English, Urdu"
-                    />
                   </div>
+                )}
+              </Panel>
 
-                  <div>
-                    <h2 style={sectionHead}>Live preview</h2>
-                    <CvPreview
-                      content={content}
-                      template={template}
-                      title={docTitle}
-                    />
-                  </div>
-                </div>
-              </>
-            )}
+              <ListEditor
+                title="Experience"
+                note="Optional — leave empty if you are a fresher"
+                items={content.experience}
+                onChange={(v) => set("experience", v)}
+                fields={[
+                  { key: "title", label: "Job title" },
+                  { key: "company", label: "Company" },
+                  { key: "years", label: "Years" },
+                  { key: "details", label: "What you did (one point per line)", multiline: true },
+                ]}
+                empty={{ title: "", company: "", years: "", details: "" }}
+              />
+              <ListEditor
+                title="Projects"
+                items={content.projects}
+                onChange={(v) => set("projects", v)}
+                fields={[
+                  { key: "name", label: "Project name" },
+                  { key: "description", label: "Description (one point per line)", multiline: true },
+                ]}
+                empty={{ name: "", description: "" }}
+              />
+              <ListEditor
+                title="Education"
+                items={content.education}
+                onChange={(v) => set("education", v)}
+                fields={[
+                  { key: "school", label: "School / university" },
+                  { key: "degree", label: "Degree" },
+                  { key: "years", label: "Years" },
+                ]}
+                empty={{ school: "", degree: "", years: "" }}
+              />
+
+              <Panel title="Skills, certifications & languages" note="Comma separated">
+                <ListField label="Skills" value={content.skills} onChange={(v) => set("skills", v)} placeholder="React, Python, SQL" />
+                <ListField label="Certifications" value={content.certifications} onChange={(v) => set("certifications", v)} />
+                <ListField label="Languages" value={content.languages} onChange={(v) => set("languages", v)} placeholder="English, Urdu" />
+              </Panel>
+            </div>
+
+            <aside className="cvb-preview" aria-label="Live preview">
+              <div className="cvb-preview-head">
+                <span>
+                  Live preview · <strong>{getCvStyle(template).label}</strong>
+                </span>
+                <button type="button" className="li-chip" onClick={openStylePicker}>
+                  Change style
+                </button>
+              </div>
+              <div className="cvb-sheet" ref={sheetRef}>
+                <CvPaper content={content} style={template} />
+              </div>
+              <div className="cvb-row" style={{ marginTop: 14 }}>
+                <button type="button" className="mm-pill-sm" onClick={downloadPdf}>
+                  Download PDF
+                </button>
+                <button type="button" className="li-chip" onClick={downloadHtml}>
+                  HTML
+                </button>
+                <button type="button" className="li-chip" onClick={() => window.print()}>
+                  Print
+                </button>
+              </div>
+            </aside>
           </div>
-        </div>
-      </main>
+        </>
+      )}
     </div>
   );
 }
 
-/** Generic dynamic list editor for education/projects/experience. */
+// ---------------------------------------------------------------------------
+// Small form building blocks
+// ---------------------------------------------------------------------------
+
+function Panel({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="cvb-panel">
+      <div className="cvb-panel-head">
+        <h2>{title}</h2>
+        {note && <span className="cvb-panel-note">{note}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Labelled input or textarea using the site's .mm-input look. */
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+}) {
+  return (
+    <label className="mm-field" style={{ display: "block" }}>
+      <span className="mm-label">{label}</span>
+      {multiline ? (
+        <textarea className="mm-input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <input className="mm-input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </label>
+  );
+}
+
+/**
+ * Comma-separated list field. Keeps the raw text while typing (so a
+ * trailing comma or space is not eaten) and stores the parsed list.
+ */
+function ListField({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+  placeholder?: string;
+}) {
+  const [text, setText] = useState(value.join(", "));
+  // Re-sync when the list changes from outside (load / AI suggestion).
+  useEffect(() => {
+    setText((t) => (splitComma(t).join("|") === value.join("|") ? t : value.join(", ")));
+  }, [value]);
+  return (
+    <Field
+      label={label}
+      value={text}
+      placeholder={placeholder}
+      onChange={(v) => {
+        setText(v);
+        onChange(splitComma(v));
+      }}
+    />
+  );
+}
+
+/** Repeating entries (experience / projects / education) with add/remove. */
 function ListEditor<T extends Record<string, string>>({
   title,
+  note,
   items,
   onChange,
   fields,
   empty,
 }: {
   title: string;
+  note?: string;
   items: T[];
   onChange: (v: T[]) => void;
-  fields: { key: keyof T & string; label: string }[];
+  fields: { key: keyof T & string; label: string; multiline?: boolean }[];
   empty: T;
 }) {
-  const { styles, tokens } = useTheme();
-  const label: CSSProperties = {
-    display: "block",
-    fontSize: "0.85rem",
-    fontWeight: 600,
-    margin: "0.9rem 0 0.3rem",
-    color: tokens.text,
-  };
-  const input = styles.input;
-  const sectionHead: CSSProperties = {
-    margin: "1.4rem 0 0.6rem",
-    fontSize: "1rem",
-    fontWeight: 700,
-    color: tokens.text,
-  };
-  const smallBtn: CSSProperties = {
-    ...styles.buttonPrimary,
-    width: "auto",
-    marginTop: 0,
-    padding: "0.35rem 0.7rem",
-    fontSize: "0.82rem",
-  };
-  const dangerBtn: CSSProperties = {
-    ...smallBtn,
-    background: "rgba(220, 38, 38, 0.10)",
-    color: tokens.danger,
-    border: "1px solid rgba(220, 38, 38, 0.35)",
-  };
-  const entryBox: CSSProperties = {
-    border: `1px solid ${tokens.border}`,
-    borderRadius: 10,
-    padding: "0.7rem",
-    marginBottom: "0.6rem",
-    background: tokens.bgSecondary,
-  };
   function update(i: number, key: keyof T & string, value: string) {
     onChange(items.map((it, j) => (j === i ? { ...it, [key]: value } : it)));
   }
   return (
-    <div>
-      <h2 style={sectionHead}>{title}</h2>
+    <Panel title={title} note={note}>
       {items.map((item, i) => (
-        <div key={i} style={entryBox}>
-          {fields.map((f) => (
-            <div key={f.key} style={{ marginBottom: "0.4rem" }}>
-              <label style={{ ...label, margin: "0 0 0.2rem" }}>
-                {f.label}
-              </label>
-              <input
-                style={input}
-                value={item[f.key]}
-                onChange={(e) => update(i, f.key, e.target.value)}
-              />
-            </div>
-          ))}
-          <button
-            type="button"
-            style={dangerBtn}
-            onClick={() => onChange(items.filter((_, j) => j !== i))}
-          >
-            Remove
-          </button>
+        <div key={i} className="cvb-entry">
+          <div className="cvb-grid2">
+            {fields
+              .filter((f) => !f.multiline)
+              .map((f) => (
+                <Field key={f.key} label={f.label} value={item[f.key]} onChange={(v) => update(i, f.key, v)} />
+              ))}
+          </div>
+          {fields
+            .filter((f) => f.multiline)
+            .map((f) => (
+              <Field key={f.key} label={f.label} value={item[f.key]} onChange={(v) => update(i, f.key, v)} multiline />
+            ))}
+          <div className="cvb-entry-foot">
+            <button type="button" className="cvb-link-btn" onClick={() => onChange(items.filter((_, j) => j !== i))}>
+              Remove
+            </button>
+          </div>
         </div>
       ))}
-      <button
-        type="button"
-        style={smallBtn}
-        onClick={() => onChange([...items, { ...empty }])}
-      >
-        + Add
+      <button type="button" className="li-chip" onClick={() => onChange([...items, { ...empty }])}>
+        + Add {title.toLowerCase()}
       </button>
-    </div>
+    </Panel>
   );
-}
-
-/** Live CV preview — three CSS-only template variants. */
-function CvPreview({
-  content,
-  template,
-  title,
-}: {
-  content: CvContent;
-  template: string;
-  title: string;
-}) {
-  const head: CSSProperties =
-    template === "professional"
-      ? { background: "#182033", color: "#fff", padding: "1.2rem" }
-      : template === "minimal"
-        ? { padding: "0.4rem 0", borderBottom: "2px solid #182033" }
-        : { background: "#4F7CFF", color: "#fff", padding: "1.2rem" };
-  const headName: CSSProperties = {
-    margin: 0,
-    fontSize: "1.4rem",
-    color: template === "minimal" ? "#182033" : "#fff",
-  };
-  const h3: CSSProperties = {
-    fontSize: "0.95rem",
-    textTransform: "uppercase",
-    letterSpacing: "0.08em",
-    color: template === "modern" ? "#4F7CFF" : "#182033",
-    borderBottom:
-      template === "minimal" ? "1px solid #e6eaf2" : "none",
-    paddingBottom: template === "minimal" ? "0.3rem" : 0,
-    margin: "1rem 0 0.4rem",
-  };
-  const body: CSSProperties = {
-    border: "1px solid #e6eaf2",
-    borderRadius: 12,
-    overflow: "hidden",
-    background: "#fff",
-    fontFamily: FONT,
-    fontSize: "0.88rem",
-    color: "#182033",
-  };
-  const muted: CSSProperties = {
-    color: template === "minimal" ? "#64748B" : "inherit",
-    opacity: template === "minimal" ? 1 : 0.85,
-    fontSize: "0.82rem",
-  };
-  const contact = [content.email, content.phone].filter(Boolean).join(" · ");
-  return (
-    <div
-      className="cv-print-area"
-      style={body}
-      aria-label={`CV preview (${title || "untitled"})`}
-    >
-      <div style={head}>
-        <h2 style={headName}>{content.fullName || "Your Name"}</h2>
-        {content.headline && <div style={muted}>{content.headline}</div>}
-        {contact && <div style={muted}>{contact}</div>}
-      </div>
-      <div style={{ padding: "1rem 1.2rem" }}>
-        {content.summary && (
-          <>
-            <h3 style={h3}>Summary</h3>
-            <p style={{ margin: "0.3rem 0" }}>{content.summary}</p>
-          </>
-        )}
-        {content.skills.length > 0 && (
-          <>
-            <h3 style={h3}>Skills</h3>
-            <p style={{ margin: "0.3rem 0" }}>
-              {content.skills.join(" · ")}
-            </p>
-          </>
-        )}
-        {content.experience.length > 0 && (
-          <>
-            <h3 style={h3}>Experience</h3>
-            {content.experience.map((e, i) => (
-              <div key={i} style={{ marginBottom: "0.5rem" }}>
-                <strong>
-                  {e.title}
-                  {e.company ? ` — ${e.company}` : ""}
-                </strong>
-                {e.years && <span style={muted}> ({e.years})</span>}
-                {e.details && (
-                  <p style={{ margin: "0.2rem 0" }}>{e.details}</p>
-                )}
-              </div>
-            ))}
-          </>
-        )}
-        {content.projects.length > 0 && (
-          <>
-            <h3 style={h3}>Projects</h3>
-            {content.projects.map((p, i) => (
-              <div key={i} style={{ marginBottom: "0.5rem" }}>
-                <strong>{p.name}</strong>
-                {p.description && (
-                  <p style={{ margin: "0.2rem 0" }}>{p.description}</p>
-                )}
-              </div>
-            ))}
-          </>
-        )}
-        {content.education.length > 0 && (
-          <>
-            <h3 style={h3}>Education</h3>
-            {content.education.map((e, i) => (
-              <div key={i} style={{ marginBottom: "0.4rem" }}>
-                <strong>{e.school}</strong>
-                {(e.degree || e.years) && (
-                  <span style={muted}>
-                    {" "}
-                    — {[e.degree, e.years].filter(Boolean).join(", ")}
-                  </span>
-                )}
-              </div>
-            ))}
-          </>
-        )}
-        {content.certifications.length > 0 && (
-          <>
-            <h3 style={h3}>Certifications</h3>
-            <p style={{ margin: "0.3rem 0" }}>
-              {content.certifications.join(" · ")}
-            </p>
-          </>
-        )}
-        {content.languages.length > 0 && (
-          <>
-            <h3 style={h3}>Languages</h3>
-            <p style={{ margin: "0.3rem 0" }}>
-              {content.languages.join(" · ")}
-            </p>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-/** Standalone printable HTML export of the CV. */
-function buildStandaloneHtml(
-  title: string,
-  c: CvContent,
-  template: string
-): string {
-  const accent = template === "professional" ? "#182033" : "#4F7CFF";
-  const sec = (h: string, body: string) =>
-    body ? `<h2>${h}</h2>${body}` : "";
-  const p = (t: string) => (t ? `<p>${escapeHtml(t)}</p>` : "");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>${escapeHtml(title || "CV")}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem;color:#182033}
-header{border-bottom:3px solid ${accent};padding-bottom:1rem;margin-bottom:1rem}
-h1{margin:0;font-size:1.8rem}h2{font-size:1rem;text-transform:uppercase;letter-spacing:.06em;color:${accent};margin:1.2rem 0 .4rem}
-.muted{color:#64748B;font-size:.9rem}</style></head><body>
-<header><h1>${escapeHtml(c.fullName || "Your Name")}</h1>
-${c.headline ? `<div>${escapeHtml(c.headline)}</div>` : ""}
-${[c.email, c.phone].filter(Boolean).map(escapeHtml).join(" · ") ? `<div class="muted">${[c.email, c.phone].filter(Boolean).map(escapeHtml).join(" · ")}</div>` : ""}</header>
-${sec("Summary", p(c.summary))}
-${sec("Skills", c.skills.length ? p(c.skills.map(escapeHtml).join(" · ")) : "")}
-${sec("Experience", c.experience.map((e) => `<p><strong>${escapeHtml(e.title)}${e.company ? " — " + escapeHtml(e.company) : ""}</strong> <span class="muted">${escapeHtml(e.years)}</span><br>${escapeHtml(e.details)}</p>`).join(""))}
-${sec("Projects", c.projects.map((x) => `<p><strong>${escapeHtml(x.name)}</strong><br>${escapeHtml(x.description)}</p>`).join(""))}
-${sec("Education", c.education.map((e) => `<p><strong>${escapeHtml(e.school)}</strong> <span class="muted">${escapeHtml([e.degree, e.years].filter(Boolean).join(", "))}</span></p>`).join(""))}
-${sec("Certifications", c.certifications.length ? p(c.certifications.map(escapeHtml).join(" · ")) : "")}
-${sec("Languages", c.languages.length ? p(c.languages.map(escapeHtml).join(" · ")) : "")}
-</body></html>`;
 }

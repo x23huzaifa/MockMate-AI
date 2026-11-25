@@ -15,7 +15,8 @@
     "pdf-parse": "^1.1.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.0.0"
+    "react-router-dom": "^7.0.0",
+    "ws": "^8.23.0"
   },
   "description": "MockMate AI \u2014 AI-powered multilingual mock interview practice platform. Practice Smarter. Speak Confidently. Get Hired.",
   "devDependencies": {
@@ -27,6 +28,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^4.3.0",
     "drizzle-kit": "^0.30.0",
     "tsx": "^4.19.0",

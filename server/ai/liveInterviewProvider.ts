@@ -6,13 +6,16 @@
  *   interviewer's reply live.
  * - analyzeSkillGap: one non-streaming JSON call at the end.
  *
- * This is the FREE path (standard Gemini text model + browser speech).
- * It is NOT the Gemini Live API (audio-to-audio); that stays a separate,
- * not-yet-approved pilot.
+ * This is the TEXT FALLBACK (standard Gemini text model + browser speech),
+ * used when the live voice call (server/ai/geminiLive.ts) cannot connect.
+ * Speed fix 2026-11-22: thinking is set to MINIMAL — an interviewer's
+ * spoken reply needs no long reasoning, and the default thinking was most
+ * of the "thinking…" wait.
  *
  * Privacy: prompts contain the CV matrix and the transcript; never logged.
  */
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import type { ChatContent } from "../lib/liveInterview.js";
 import { DEFAULT_GEMINI_MODEL, resolveAiConfig } from "./config.js";
 import { AIConfigError, AIResponseError, mapGeminiError } from "./errors.js";
 import { modelChain, withModelFallback } from "./modelFallback.js";
@@ -21,8 +24,11 @@ export interface GeminiStreamClientLike {
   models: {
     generateContentStream(params: {
       model: string;
-      contents: string;
-      config?: { systemInstruction?: string };
+      contents: ChatContent[];
+      config?: {
+        systemInstruction?: string;
+        thinkingConfig?: { thinkingLevel: ThinkingLevel };
+      };
     }): Promise<AsyncIterable<{ text?: string }>>;
     generateContent(params: {
       model: string;
@@ -34,9 +40,11 @@ export interface GeminiStreamClientLike {
 
 /**
  * Max wait for the FIRST token; later gaps get the same budget. A model
- * that stays silent this long is treated as busy and the next one is tried.
+ * that stays silent this long is treated as busy and the next one is tried
+ * (12 s since 2026-11-22: with minimal thinking a healthy model answers in
+ * a few seconds, so a long wait only means it is busy).
  */
-export const LIVE_TOKEN_TIMEOUT_MS = 25_000;
+export const LIVE_TOKEN_TIMEOUT_MS = 12_000;
 
 function clientFor(injected?: GeminiStreamClientLike): {
   client: GeminiStreamClientLike;
@@ -64,12 +72,24 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   });
 }
 
+/** Fast-reply setting for the interviewer's text replies. */
+export const MINIMAL_THINKING = { thinkingLevel: ThinkingLevel.MINIMAL };
+
+/**
+ * True when Google rejected the thinking setting itself (a model that
+ * does not support it). The same model is then asked again without it.
+ */
+export function isThinkingConfigError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return msg.includes("thinking");
+}
+
 /**
  * Stream one interviewer reply. Calls onDelta for every text chunk and
  * resolves with the full text. Throws mapped AI errors.
  */
 export async function streamInterviewerReply(
-  prompt: string,
+  contents: ChatContent[],
   systemInstruction: string,
   onDelta: (text: string) => void,
   opts: {
@@ -89,15 +109,25 @@ export async function streamInterviewerReply(
     await withModelFallback(
       modelChain(model),
       async (m) => {
-        const stream = await withTimeout(
-          client.models.generateContentStream({
-            model: m,
-            contents: prompt,
-            config: { systemInstruction },
-          }),
-          timeout,
-          "Gemini"
-        );
+        const open = (thinking: boolean) =>
+          withTimeout(
+            client.models.generateContentStream({
+              model: m,
+              contents,
+              config: thinking
+                ? { systemInstruction, thinkingConfig: MINIMAL_THINKING }
+                : { systemInstruction },
+            }),
+            timeout,
+            "Gemini"
+          );
+        let stream: AsyncIterable<{ text?: string }>;
+        try {
+          stream = await open(true);
+        } catch (err) {
+          if (!isThinkingConfigError(err)) throw err;
+          stream = await open(false);
+        }
         const it = stream[Symbol.asyncIterator]();
         for (;;) {
           if (opts.isAborted?.()) break;

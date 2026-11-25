@@ -47,9 +47,9 @@ function optionalSecret(name: string): string | null {
   return raw.trim();
 }
 
-function optionalModel(name: string): string {
+function optionalModel(name: string, fallback = "gemini-3.5-flash"): string {
   const raw = process.env[name];
-  if (!raw || raw.trim() === "") return "gemini-3.5-flash";
+  if (!raw || raw.trim() === "") return fallback;
   return raw.trim();
 }
 
@@ -152,6 +152,12 @@ export const ENV = {
   GEMINI_API_KEY: optionalSecret("GEMINI_API_KEY"),
   /** Gemini model id. Defaults to gemini-3.5-flash (busy models fall back automatically). */
   GEMINI_MODEL: optionalModel("GEMINI_MODEL"),
+  /**
+   * Gemini Live model for the real-time voice interview. Optional:
+   * defaults to gemini-3.8-live, falls back to gemini-3.1-flash-live-preview
+   * (see server/ai/geminiLive.ts).
+   */
+  GEMINI_LIVE_MODEL: optionalModel("GEMINI_LIVE_MODEL", "gemini-3.8-live"),
   /**
    * Which AI engine interviews use: "gemini" (explicit opt-in) or
    * "template" (default demo mode). Gemini additionally requires

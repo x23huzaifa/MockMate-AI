@@ -11,7 +11,6 @@ import {
   assistUnconfiguredBody,
   countImportedFields,
   emptyBuilderContent,
-  isValidTemplate,
   mapUploadedCvToBuilderContent,
   ownsDocument,
   parseIdParam,
@@ -20,6 +19,12 @@ import {
   validateCreateInput,
   validateImportInput,
 } from "./cvBuilder.js";
+import {
+  CV_TEMPLATE_IDS,
+  isValidTemplate,
+  normalizeTemplate,
+} from "../lib/cvTemplates.js";
+import { CV_STYLES, normalizeCvStyle } from "../../client/src/lib/cvStyles.js";
 
 describe("parseIdParam", () => {
   it("accepts positive integers (string or string[])", () => {
@@ -46,12 +51,38 @@ describe("ownsDocument", () => {
 });
 
 describe("isValidTemplate", () => {
-  it("accepts only the three templates", () => {
-    expect(isValidTemplate("modern")).toBe(true);
-    expect(isValidTemplate("minimal")).toBe(true);
+  it("accepts the 4 new style ids", () => {
+    for (const id of ["classic", "modern", "minimal", "executive"]) {
+      expect(isValidTemplate(id)).toBe(true);
+    }
+  });
+  it("still accepts the legacy 'professional' id", () => {
     expect(isValidTemplate("professional")).toBe(true);
+  });
+  it("rejects unknown values (incl. prototype keys)", () => {
     expect(isValidTemplate("fancy")).toBe(false);
+    expect(isValidTemplate("toString")).toBe(false);
     expect(isValidTemplate(undefined)).toBe(false);
+    expect(isValidTemplate(3)).toBe(false);
+  });
+});
+
+describe("normalizeTemplate (old saved documents keep working)", () => {
+  it("maps old ids to new ids", () => {
+    expect(normalizeTemplate("modern")).toBe("modern");
+    expect(normalizeTemplate("minimal")).toBe("minimal");
+    expect(normalizeTemplate("professional")).toBe("executive");
+  });
+  it("maps unknown / missing values to classic", () => {
+    expect(normalizeTemplate("fancy")).toBe("classic");
+    expect(normalizeTemplate("constructor")).toBe("classic");
+    expect(normalizeTemplate(null)).toBe("classic");
+  });
+  it("matches the client style list and mapping exactly", () => {
+    expect([...CV_TEMPLATE_IDS]).toEqual(CV_STYLES.map((s) => s.id));
+    for (const v of ["classic", "modern", "minimal", "executive", "professional", "fancy", undefined]) {
+      expect(normalizeCvStyle(v)).toBe(normalizeTemplate(v));
+    }
   });
 });
 
@@ -59,7 +90,11 @@ describe("validateCreateInput", () => {
   it("defaults title and template", () => {
     const r = validateCreateInput({});
     expect(r.ok).toBe(true);
-    expect(r.value).toEqual({ title: "Untitled CV", template: "modern" });
+    expect(r.value).toEqual({ title: "Untitled CV", template: "classic" });
+  });
+  it("accepts new style ids and stores legacy ids as the new id", () => {
+    expect(validateCreateInput({ template: "executive" }).value?.template).toBe("executive");
+    expect(validateCreateInput({ template: "professional" }).value?.template).toBe("executive");
   });
   it("rejects bad titles and templates", () => {
     expect(validateCreateInput({ title: "" }).ok).toBe(false);

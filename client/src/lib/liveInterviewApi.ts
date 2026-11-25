@@ -4,7 +4,8 @@
  * JSON calls go through lib/api.ts. Two documented exceptions use the
  * browser directly: the CV upload (XHR, for upload progress — same as
  * the CVs page) and the turn stream (fetch + ReadableStream reader,
- * because EventSource cannot POST a body).
+ * because EventSource cannot POST a body). The live voice call has its
+ * own WebSocket (lib/liveVoiceCall.ts).
  */
 import { api, apiErrorMessage } from "./api";
 import { parseSseBuffer, pickLatestReadyCv, type CvListItem, type TurnLanguage } from "./liveInterview";
@@ -44,6 +45,13 @@ export function uploadCv(file: File, onProgress: (p: number) => void): Promise<U
     form.append("cv", file);
     xhr.send(form);
   });
+}
+
+/** Whether the live voice call is available (Gemini configured on the server). */
+export function liveStatus() {
+  return api<{ provider: "gemini" | "template"; model: string | null; live: boolean }>(
+    "/api/v1/live-interview/status"
+  );
 }
 
 export function startSession(cvId: number) {
@@ -121,10 +129,14 @@ export async function streamTurn(
   if (!finished) handlers.onError("The reply was cut off. Say your answer again.", "CUT_OFF");
 }
 
+export type SkillStatus = "on-cv" | "shown-in-interview" | "missing";
+
 export interface FinishResult {
   targetRole: string;
-  jobs: Array<{ title: string; reason: string }>;
-  skillGap: Array<{ skill: string; status: "on-cv" | "shown-in-interview" | "missing" }>;
+  /** haveSkills / learnSkills: the role's core skills seen / not seen yet. */
+  jobs: Array<{ title: string; reason: string; haveSkills: string[]; learnSkills: string[] }>;
+  /** tip: one concrete next step for a missing skill (AI analysis only). */
+  skillGap: Array<{ skill: string; status: SkillStatus; tip?: string }>;
   provider: "gemini" | "template";
   disclaimer: string;
 }

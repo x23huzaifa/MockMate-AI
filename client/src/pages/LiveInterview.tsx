@@ -11,8 +11,18 @@
  * End: three icon-only actions — job recommendations, skill gap, and the
  * CV Builder (prefilled from the uploaded CV). Nothing else.
  *
- * Voice is the browser's built-in speech (free). Browsers without speech
- * recognition (e.g. Firefox) get a single typed-answer box instead.
+ * Voice (2026-11-22): the main path is a LIVE voice call on the Gemini
+ * Live API (lib/liveVoiceCall.ts) — Gemini hears him directly (English,
+ * Urdu or both mixed) and answers with its own voice in real time, and he
+ * can talk over it. If live voice cannot start, the page falls back on
+ * its own to the simple voice mode below: the browser's built-in speech
+ * plus a text model.
+ *
+ * Chat + type (2026-11-22): during the interview every turn shows in a
+ * scrolling chat (You / Sara) that fills in live while each side talks,
+ * and a type box is always there — a typed answer counts exactly like a
+ * spoken one (live mode sends it into the call; simple mode sends it as
+ * the next turn). The mic keeps working alongside.
  *
  * Laptop fixes (2026-11-21, first real run):
  * - A returning user is not asked to upload again: his newest parsed CV
@@ -30,13 +40,18 @@
  *
  * FLOW MAP (where each step lives in this file):
  *  1. Upload CV / Start interview ... onFile(), onStartSaved() → beginInterview()
- *  2. Greeting ...................... beginInterview() calls runTurn("") —
- *                                     empty content = "interviewer speaks first"
+ *  2. Live call ..................... beginInterview() → startLiveCall()
+ *                                     (Sara greets, listens and replies live;
+ *                                     the server saves both sides' words)
+ *     If live voice cannot start, steps 3–6 run instead (simple voice mode):
+ *  2b. Greeting ..................... runTurn("") — empty content =
+ *                                     "interviewer speaks first"
  *  3. Listen ........................ startRecognition() (Web Speech API, always on)
  *  4. Auto-send after silence ....... the "Silence watcher" effect → runTurn(answer)
  *  5. Stream the reply .............. runTurn() → streamTurn() (SSE from the server)
  *  6. Speak it ...................... speakSentence() per finished sentence
  *  7. End ........................... finish() (hang-up button or the AI ends it)
+ *                                     → loadResults()
  *  8. Results ....................... stage "end": Jobs / Skill gap / CV Builder icons
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -45,6 +60,8 @@ import SiteFooter from "../components/SiteFooter";
 import SiteHeader from "../components/SiteHeader";
 import {
   SILENCE_MS,
+  TYPED_MAX_LENGTH,
+  addToChat,
   formatClock,
   initialSilenceState,
   isBargeIn,
@@ -56,15 +73,19 @@ import {
   takeSpeakableSentences,
   ttsLangFor,
   emptyPanelText,
+  groupSkillGap,
+  type ChatLine,
   type CvListItem,
   type OrbMode,
   type SilenceState,
   type TurnLanguage,
 } from "../lib/liveInterview";
+import { LiveVoiceCall } from "../lib/liveVoiceCall";
 import {
   finishInterview,
   importToCvBuilder,
   latestReadyCv,
+  liveStatus,
   startSession,
   streamTurn,
   uploadCv,
@@ -74,6 +95,8 @@ import "./LiveInterview.css";
 
 type Stage = "upload" | "preparing" | "interview" | "finishing" | "end";
 type Panel = "jobs" | "gap" | null;
+/** "live" = Gemini Live voice call; "text" = browser speech + text model. */
+type VoiceMode = "live" | "text";
 
 interface RecognitionLike {
   lang: string;
@@ -168,6 +191,11 @@ const IconPlay = () => (
     <path d="M8 5v14l11-7z" />
   </svg>
 );
+const IconSend = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 12h13" /><path d="m12 5 7 7-7 7" />
+  </svg>
+);
 const IconSpeaker = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M19 5a10 10 0 0 1 0 14" />
@@ -175,9 +203,9 @@ const IconSpeaker = () => (
 );
 
 const STATUS_TEXT: Record<string, string> = {
-  missing: "Missing",
-  "shown-in-interview": "Shown, not on CV",
-  "on-cv": "On your CV",
+  missing: "To learn or show",
+  "shown-in-interview": "Shown in the interview — add it to your CV",
+  "on-cv": "Already on your CV",
 };
 
 export default function LiveInterview() {
@@ -187,7 +215,7 @@ export default function LiveInterview() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [mode, setMode] = useState<OrbMode>("idle");
-  const [caption, setCaption] = useState("");
+  const [chat, setChat] = useState<ChatLine[]>([]);
   const [heard, setHeard] = useState<SilenceState>(initialSilenceState());
   const [provider, setProvider] = useState<"gemini" | "template" | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -197,9 +225,11 @@ export default function LiveInterview() {
   const [busyCv, setBusyCv] = useState(false);
   const [savedCv, setSavedCv] = useState<CvListItem | null>(null);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>("text");
 
   const fileRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
   const lastReplyRef = useRef("");
   const rootRef = useRef<HTMLDivElement>(null);
   const cvIdRef = useRef<number | null>(null);
@@ -219,6 +249,8 @@ export default function LiveInterview() {
   const levelRef = useRef(0);
   const streamingRef = useRef(false);
   const bargedRef = useRef(false);
+  const callRef = useRef<LiveVoiceCall | null>(null);
+  const finishingRef = useRef(false);
   const sttSupported = recognitionCtor() !== null;
 
   const setOrb = useCallback((m: OrbMode) => {
@@ -415,14 +447,11 @@ export default function LiveInterview() {
   );
 
   /* ---- one interviewer turn -------------------------------------------- */
-  const finish = useCallback(async () => {
+  /** Fetch jobs + skill gap for the saved transcript and show the end screen. */
+  const loadResults = useCallback(async () => {
     const sid = sessionRef.current;
     const cvId = cvIdRef.current;
-    stopRecognition();
-    window.speechSynthesis?.cancel();
-    abortRef.current?.abort();
-    setOrb("thinking");
-    setStage("finishing");
+    callRef.current = null;
     if (!sid || !cvId) return;
     try {
       const r = await finishInterview(sid, cvId);
@@ -434,7 +463,25 @@ export default function LiveInterview() {
       setStage("end");
       setOrb("idle");
     }
-  }, [setOrb, stopRecognition]);
+  }, [setOrb]);
+
+  const finish = useCallback(async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    stopRecognition();
+    window.speechSynthesis?.cancel();
+    abortRef.current?.abort();
+    setOrb("thinking");
+    setStage("finishing");
+    const call = callRef.current;
+    if (call) {
+      // The server saves the last words first, then answers "ended" →
+      // onEnded → loadResults().
+      call.hangUp();
+      return;
+    }
+    await loadResults();
+  }, [loadResults, setOrb, stopRecognition]);
 
   const runTurn = useCallback(
     async (content: string) => {
@@ -442,7 +489,7 @@ export default function LiveInterview() {
       const cvId = cvIdRef.current;
       if (!sid || !cvId) return;
       setOrb("thinking");
-      setCaption("");
+      if (content) setChat((c) => addToChat(c, "you", content, "turn"));
       setNote(null);
       streamDoneRef.current = false;
       streamingRef.current = true;
@@ -469,9 +516,9 @@ export default function LiveInterview() {
         {
           onMeta: (m) => setProvider(m.provider),
           onDelta: (t) => {
+            setChat((c) => addToChat(c, "sara", t, shown ? "piece" : "turn"));
             shown += t;
             lastReplyRef.current = shown;
-            setCaption(shown);
             buffer += t;
             const { sentences, rest } = takeSpeakableSentences(buffer);
             buffer = rest;
@@ -501,7 +548,6 @@ export default function LiveInterview() {
             pendingSpeechRef.current = 0;
             afterSpeechRef.current = null;
             setNote(msg);
-            if (content) setCaption("");
             listenAgain();
           },
         },
@@ -529,7 +575,8 @@ export default function LiveInterview() {
 
   // Mic level for the orb (optional — if unavailable the orb still animates).
   useEffect(() => {
-    if (stage !== "interview" || !navigator.mediaDevices?.getUserMedia) return;
+    // The live call measures its own mic and voice levels.
+    if (stage !== "interview" || voiceMode !== "text" || !navigator.mediaDevices?.getUserMedia) return;
     let stream: MediaStream | null = null;
     let ctx: AudioContext | null = null;
     let raf = 0;
@@ -568,7 +615,7 @@ export default function LiveInterview() {
       stream?.getTracks().forEach((tr) => tr.stop());
       void ctx?.close();
     };
-  }, [stage, setLevel]);
+  }, [stage, voiceMode, setLevel]);
 
   // Leaving the page ends the call cleanly.
   useEffect(
@@ -581,23 +628,77 @@ export default function LiveInterview() {
       }
       window.speechSynthesis?.cancel();
       abortRef.current?.abort();
+      callRef.current?.stop();
     },
     []
   );
 
   /* ---- upload / saved CV → interview ----------------------------------- */
+  /** Simple voice mode: browser speech + text model (the fallback). */
+  async function startTextMode(message: string | null) {
+    callRef.current = null;
+    setVoiceMode("text");
+    setNote(message);
+    await runTurn("");
+  }
+
+  /** Main path: the Gemini Live voice call. */
+  function startLiveCall(sessionId: number, cvId: number) {
+    setVoiceMode("live");
+    setProvider("gemini");
+    setOrb("thinking");
+    setNote("Connecting to your interviewer…");
+    setChat([]);
+    const call = new LiveVoiceCall({
+      onReady: () => {
+        setNote(null);
+        setOrb("listening");
+      },
+      onSara: (t) => setChat((c) => addToChat(c, "sara", t, "piece")),
+      onYou: (t) => setChat((c) => addToChat(c, "you", t, "piece")),
+      onTyped: (t) => setChat((c) => addToChat(c, "you", t, "turn")),
+      onNotice: (message) => setNote(message || null),
+      onSpeaking: (speaking) => {
+        if (!finishingRef.current) setOrb(speaking ? "speaking" : "listening");
+      },
+      onLevel: (v) => setLevel(Math.max(levelRef.current, v)),
+      onEnded: () => {
+        finishingRef.current = true;
+        setOrb("thinking");
+        setStage("finishing");
+        void loadResults();
+      },
+      onError: (message, fallback) => {
+        callRef.current = null;
+        if (finishingRef.current) {
+          void loadResults();
+        } else if (fallback) {
+          void startTextMode(message);
+        } else {
+          setNote(message);
+          setOrb("idle");
+        }
+      },
+    });
+    callRef.current = call;
+    void call.start(sessionId, cvId);
+  }
+
   async function beginInterview(cvId: number) {
     cvIdRef.current = cvId;
     setNote("Your interviewer is reading your CV…");
     const s = await startSession(cvId);
+    const live = await liveStatus().then((st) => st.live, () => false);
     sessionRef.current = s.sessionId;
     stoppedRef.current = false;
     endedRef.current = false;
+    finishingRef.current = false;
     langRef.current = "en";
     setSeconds(0);
     setNote(null);
     setStage("interview");
-    await runTurn("");
+    if (live) startLiveCall(s.sessionId, cvId);
+    else await startTextMode(null);
   }
 
   async function onFile(file: File) {
@@ -659,6 +760,8 @@ export default function LiveInterview() {
   }
 
   function resetAll() {
+    callRef.current?.stop();
+    callRef.current = null;
     stopRecognition();
     window.speechSynthesis?.cancel();
     abortRef.current?.abort();
@@ -666,7 +769,7 @@ export default function LiveInterview() {
     sessionRef.current = null;
     heardRef.current = initialSilenceState();
     setHeard(heardRef.current);
-    setCaption("");
+    setChat([]);
     setResult(null);
     setPanel(null);
     setError(null);
@@ -693,12 +796,29 @@ export default function LiveInterview() {
     }
   }
 
+  /** A typed answer — counts exactly like a spoken one. */
   function sendTyped() {
     const t = typed.trim();
-    if (!t || modeRef.current !== "listening") return;
+    if (!t) return;
+    if (voiceMode === "live") {
+      if (callRef.current?.sendText(t)) setTyped("");
+      return;
+    }
+    if (streamingRef.current || (modeRef.current !== "listening" && modeRef.current !== "speaking")) return;
+    // Typing over Sara works like talking over her: she stops.
+    window.speechSynthesis?.cancel();
+    pendingSpeechRef.current = 0;
+    afterSpeechRef.current = null;
+    heardRef.current = initialSilenceState();
+    setHeard(heardRef.current);
     setTyped("");
     void runTurn(t);
   }
+
+  // Keep the newest chat line in view.
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ block: "nearest" });
+  }, [chat, heard]);
 
   const youText = heard.finalText;
   const youInterim = heard.interim;
@@ -797,23 +917,40 @@ export default function LiveInterview() {
 
         {stage === "interview" && (
           <>
-            <div className="li-caption" aria-live="polite">{caption}</div>
-            <div className="li-you">
-              {youText} <span className="li-you-interim">{youInterim}</span>
-            </div>
             <div className="li-state">{note ?? orbLabel(mode)}</div>
-            {!sttSupported && (
+            <div className="li-chat" role="log" aria-live="polite" aria-label="Interview transcript">
+              {chat.map((line, i) => (
+                <div key={i} className={`li-msg li-msg-${line.who}`}>
+                  <span className="li-msg-who">{line.who === "you" ? "You" : "Sara"}</span>
+                  <p>{line.text}</p>
+                </div>
+              ))}
+              {voiceMode === "text" && (youText || youInterim) && (
+                <div className="li-msg li-msg-you">
+                  <span className="li-msg-who">You</span>
+                  <p>
+                    {youText} <span className="li-you-interim">{youInterim}</span>
+                  </p>
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+            <div className="li-typebar">
               <input
                 className="li-typed"
                 value={typed}
-                placeholder="Voice isn't supported in this browser — type your answer and press Enter"
+                maxLength={TYPED_MAX_LENGTH}
+                placeholder={sttSupported ? "Type your answer (or just speak) and press Enter" : "Type your answer and press Enter"}
                 onChange={(e) => setTyped(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") sendTyped();
                 }}
                 aria-label="Your answer"
               />
-            )}
+              <button type="button" className="li-send" onClick={sendTyped} disabled={!typed.trim()} aria-label="Send answer">
+                <IconSend />
+              </button>
+            </div>
           </>
         )}
 
@@ -865,31 +1002,62 @@ export default function LiveInterview() {
             </div>
             {panel === "jobs" && (
               <div className="li-panel" ref={panelRef}>
+                <h2 className="li-panel-title">Jobs that fit you</h2>
                 {(!result || result.jobs.length === 0) && (
                   <div className="li-empty">{emptyPanelText("jobs", result !== null)}</div>
                 )}
                 {(result?.jobs ?? []).map((j) => (
-                  <div className="li-row" key={j.title}>
-                    <div>
-                      {j.title}
-                      <small>{j.reason}</small>
-                    </div>
-                  </div>
+                  <article className="li-card" key={j.title}>
+                    <h3>{j.title}</h3>
+                    <p>{j.reason}</p>
+                    {j.haveSkills.length > 0 && (
+                      <div className="li-chips">
+                        <span className="li-chips-label">You have</span>
+                        {j.haveSkills.map((x) => (
+                          <span className="li-chip" data-s="on-cv" key={x}>{x}</span>
+                        ))}
+                      </div>
+                    )}
+                    {j.learnSkills.length > 0 && (
+                      <div className="li-chips">
+                        <span className="li-chips-label">Learn next</span>
+                        {j.learnSkills.map((x) => (
+                          <span className="li-chip" data-s="missing" key={x}>{x}</span>
+                        ))}
+                      </div>
+                    )}
+                  </article>
                 ))}
+                {result && result.jobs.length > 0 && result.provider === "template" && (
+                  <div className="li-disclaimer">Matched from the words on your CV and in your answers (template).</div>
+                )}
               </div>
             )}
             {panel === "gap" && (
               <div className="li-panel" ref={panelRef}>
+                <h2 className="li-panel-title">Skill gap{result ? ` for ${result.targetRole}` : ""}</h2>
                 {(!result || result.skillGap.length === 0) && (
                   <div className="li-empty">{emptyPanelText("gap", result !== null)}</div>
                 )}
-                {(result?.skillGap ?? []).map((s) => (
-                  <div className="li-row" key={s.skill}>
-                    <div>{s.skill}</div>
-                    <span className="li-tag" data-s={s.status}>
-                      {STATUS_TEXT[s.status]}
-                    </span>
+                {result && result.skillGap.length > 0 && (
+                  <div className="li-gap-bar" aria-hidden="true">
+                    {result.skillGap.map((x) => (
+                      <span key={x.skill} data-s={x.status} />
+                    ))}
                   </div>
+                )}
+                {groupSkillGap(result?.skillGap ?? []).map((g) => (
+                  <section className="li-gap-group" key={g.status}>
+                    <h3 className="li-gap-head" data-s={g.status}>
+                      {STATUS_TEXT[g.status]} <span>{g.items.length}</span>
+                    </h3>
+                    {g.items.map((x) => (
+                      <div className="li-gap-row" key={x.skill}>
+                        <strong>{x.skill}</strong>
+                        {x.tip && <small>{x.tip}</small>}
+                      </div>
+                    ))}
+                  </section>
                 ))}
                 {result && result.skillGap.length > 0 && (
                   <div className="li-disclaimer">

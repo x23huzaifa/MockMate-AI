@@ -206,3 +206,53 @@ export function emptyPanelText(panel: "jobs" | "gap", hasResult: boolean): strin
     ? "No job matches yet — answer a few questions first."
     : "No skill gap yet — answer a few questions first.";
 }
+
+// ---- chat transcript shown during the interview ------------------------
+
+export type ChatSpeaker = "you" | "sara";
+export interface ChatLine {
+  who: ChatSpeaker;
+  text: string;
+}
+
+/** Longest typed answer; the server checks the same limit (LIVE_ANSWER_MAX_LENGTH). */
+export const TYPED_MAX_LENGTH = 4000;
+
+/** The chat keeps at most this many lines on screen (the server keeps all). */
+export const CHAT_MAX_LINES = 200;
+
+/**
+ * Add one piece of text to the chat. `piece` = live caption fragments that
+ * join the speaker's current line; `turn` = a whole turn (typed answer, or
+ * a text-mode reply) that always starts its own line.
+ */
+export function addToChat(
+  lines: readonly ChatLine[],
+  who: ChatSpeaker,
+  text: string,
+  kind: "piece" | "turn"
+): ChatLine[] {
+  if (!text.trim()) return lines as ChatLine[];
+  const last = lines[lines.length - 1];
+  let next: ChatLine[];
+  if (kind === "piece" && last && last.who === who) {
+    next = [...lines.slice(0, -1), { who, text: `${last.text}${text}`.replace(/\s+/g, " ") }];
+  } else {
+    next = [...lines, { who, text: text.replace(/\s+/g, " ").trim() }];
+  }
+  return next.length > CHAT_MAX_LINES ? next.slice(next.length - CHAT_MAX_LINES) : next;
+}
+
+// ---- end screen: skill gap summary --------------------------------------
+
+export type GapStatus = "missing" | "shown-in-interview" | "on-cv";
+
+/** Skill-gap groups in the order shown (to learn first), empty groups dropped. */
+export function groupSkillGap<T extends { status: GapStatus }>(
+  items: readonly T[]
+): Array<{ status: GapStatus; items: T[] }> {
+  const order: GapStatus[] = ["missing", "shown-in-interview", "on-cv"];
+  return order
+    .map((status) => ({ status, items: items.filter((i) => i.status === status) }))
+    .filter((g) => g.items.length > 0);
+}

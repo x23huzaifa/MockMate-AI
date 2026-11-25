@@ -1,7 +1,7 @@
 /**
  * Live interview API (mounted at /api/v1/live-interview, auth required).
  *
- * - GET  /status                → { provider: "gemini"|"template", model }
+ * - GET  /status                → { provider: "gemini"|"template", model, live }
  * - POST /sessions              → { cvId } → { sessionId, candidateName }
  *                                 (CV must be the caller's and parsed)
  * - POST /sessions/:id/turn     → { content, cvId, urduVoice? } →
@@ -14,6 +14,9 @@
  *                                 allowed when the session has no turns).
  * - POST /sessions/:id/finish   → { cvId } → { targetRole, jobs[],
  *                                 skillGap[], provider, disclaimer }
+ *
+ * The live VOICE call runs over a WebSocket (server/routes/liveVoice.ts)
+ * and saves its turns into the same session; /turn is the text fallback.
  *
  * No submit button in the UI: the browser auto-sends after a silence.
  * No mid-interview feedback: the interviewer prompt forbids it.
@@ -34,18 +37,21 @@ import {
   streamInterviewerReply,
 } from "../ai/liveInterviewProvider.js";
 import {
-  INTERVIEWER_SYSTEM_PROMPT,
   LIVE_MAX_TURNS,
   LIVE_TITLE_PREFIX,
-  buildInterviewerPrompt,
+  buildChatContents,
+  buildInterviewTopics,
   buildQuestionPlan,
   buildSkillGapPrompt,
+  buildTextSystemInstruction,
   candidateFirstName,
   countInterviewerTurns,
   createEndMarkerFilter,
   inferTargetRole,
   interviewPhase,
+  groundJobs,
   jobRecommendations,
+  mergeJobs,
   parseGeminiSkillGap,
   replyLanguage,
   requiredSkillsForRole,
@@ -69,13 +75,20 @@ export const LIVE_SKILL_GAP_DISCLAIMER =
   "A skill marked missing only means it was not on your CV or shown in this interview — it does not mean you lack it.";
 
 export type SkillGapStatus = "on-cv" | "shown-in-interview" | "missing";
+export interface SkillGapItem {
+  skill: string;
+  status: SkillGapStatus;
+  /** One concrete next step for a missing skill (AI analysis only). */
+  tip?: string;
+}
 
 /** Pure: classify each required skill against CV skills + interview evidence. */
 export function classifySkills(
   required: string[],
   cvSkills: string[],
-  shown: string[]
-): Array<{ skill: string; status: SkillGapStatus }> {
+  shown: string[],
+  tips: Record<string, string> = {}
+): SkillGapItem[] {
   const cv = new Set(cvSkills.map((s) => s.toLowerCase()));
   const ev = new Set(shown.map((s) => s.toLowerCase()));
   const rank: Record<SkillGapStatus, number> = {
@@ -91,7 +104,8 @@ export function classifySkills(
         : ev.has(k)
           ? "shown-in-interview"
           : "missing";
-      return { skill, status };
+      const tip = status === "missing" ? tips[k] : undefined;
+      return tip ? { skill, status, tip } : { skill, status };
     })
     .sort((a, b) => rank[a.status] - rank[b.status]);
 }
@@ -106,20 +120,20 @@ function parseId(raw: string | string[] | undefined): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-function cvFieldsOf(cv: {
+export function cvFieldsOf(cv: {
   userCorrectedJson?: CvFields | null;
   parsedJson?: CvFields | null;
 }): CvFields | null {
   return cv.userCorrectedJson ?? cv.parsedJson ?? null;
 }
 
-async function ownedReadyCv(cvId: number, userId: number) {
+export async function ownedReadyCv(cvId: number, userId: number) {
   const cv = await store.findCv(cvId);
   if (!ownsCv(cv, userId)) return null;
   return cv;
 }
 
-async function ownedSession(id: number, userId: number) {
+export async function ownedSession(id: number, userId: number) {
   const s = await store.findSession(id);
   if (!s || s.userId !== userId || !s.title.startsWith(LIVE_TITLE_PREFIX)) {
     return null;
@@ -168,6 +182,9 @@ router.get("/status", (_req, res) => {
   res.json({
     provider: gemini ? "gemini" : "template",
     model: gemini ? resolveAiConfig().model : null,
+    // The live voice call needs Gemini; without it the page uses the
+    // text path (template interviewer) straight away.
+    live: gemini,
   });
 });
 
@@ -258,7 +275,6 @@ router.post(
       turns.push({ role: "candidate", content: input.content });
     }
     const fields = cvFieldsOf(cv);
-    const plan = buildQuestionPlan(fields);
     const name = candidateFirstName(fields);
     const phase = interviewPhase(turns);
     const language = replyLanguage(turns);
@@ -288,18 +304,18 @@ router.post(
     try {
       if (gemini) {
         const filter = createEndMarkerFilter();
-        const prompt = buildInterviewerPrompt({
+        const system = buildTextSystemInstruction({
           candidateName: name,
           cvMatrix: buildCvSkillsMatrix(fields),
-          plan,
+          topics: buildInterviewTopics(fields),
           turns,
           phase,
           language,
           urduVoice: input.urduVoice,
         });
         await streamInterviewerReply(
-          prompt,
-          INTERVIEWER_SYSTEM_PROMPT,
+          buildChatContents(turns),
+          system,
           (chunk) => {
             const out = filter.push(chunk);
             if (out && !aborted) {
@@ -316,7 +332,12 @@ router.post(
         }
         ended = filter.ended || phase === "closing";
       } else {
-        const t = templateInterviewerReply({ candidateName: name, plan, turns, phase });
+        const t = templateInterviewerReply({
+          candidateName: name,
+          plan: buildQuestionPlan(fields),
+          turns,
+          phase,
+        });
         ended = t.ended;
         // Send in word groups so the UI behaves the same as streaming.
         const parts = t.text.match(/\S+\s*/g) ?? [t.text];
@@ -388,7 +409,8 @@ router.post(
     const fields = cvFieldsOf(cv);
     const cvSkills = fields?.skills ?? [];
     const turns = toLiveTurns(await store.listTurns(id));
-    const jobs = jobRecommendations(fields, turns, 3);
+    let jobs = jobRecommendations(fields, turns, 3);
+    let tips: Record<string, string> = {};
 
     let provider: "gemini" | "template" = "template";
     let targetRole = inferTargetRole(fields, turns);
@@ -405,6 +427,8 @@ router.post(
           targetRole = parsed.targetRole;
           required = parsed.requiredSkills;
           shown = parsed.shownInInterview;
+          tips = parsed.tips;
+          jobs = mergeJobs(groundJobs(parsed.jobs, cvSkills, turns), jobs, 3);
         }
       } catch (err) {
         // Honest template fallback below — provider stays "template".
@@ -421,7 +445,7 @@ router.post(
     res.json({
       targetRole,
       jobs,
-      skillGap: classifySkills(required, cvSkills, shown),
+      skillGap: classifySkills(required, cvSkills, shown, tips),
       provider,
       disclaimer: LIVE_SKILL_GAP_DISCLAIMER,
     });

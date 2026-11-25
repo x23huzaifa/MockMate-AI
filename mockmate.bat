@@ -115,12 +115,12 @@ if errorlevel 1 (
   choice /c YN /n /m "  Install pnpm now? (Y/N): "
   if errorlevel 2 (
     echo  OK. Install pnpm yourself, then run START again.
-    echo  Command: npm install -g pnpm@10
+    echo  Command: npm install -g pnpm@12
     pause
     exit /b 1
   )
   echo  Installing pnpm, please wait...
-  call npm install -g pnpm@10
+  call npm install -g pnpm@12
   where pnpm >nul 2>&1
   if errorlevel 1 (
     echo  pnpm still not found. Close this window, open a fresh one, and try again.

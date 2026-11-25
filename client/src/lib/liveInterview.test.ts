@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHAT_MAX_LINES,
   SILENCE_MS,
+  addToChat,
   formatClock,
   initialSilenceState,
   isBargeIn,
@@ -13,6 +15,7 @@ import {
   takeSpeakableSentences,
   ttsLangFor,
   emptyPanelText,
+  groupSkillGap,
   pickLatestReadyCv,
 } from "./liveInterview";
 
@@ -129,5 +132,43 @@ describe("end-screen empty panels", () => {
     expect(emptyPanelText("jobs", true)).toMatch(/No job matches yet/);
     expect(emptyPanelText("gap", true)).toMatch(/No skill gap yet/);
     expect(emptyPanelText("jobs", false)).toMatch(/could not be loaded/);
+  });
+});
+
+describe("chat transcript (You / Sara)", () => {
+  it("live pieces join the speaker's line; a new speaker starts a new line", () => {
+    let c = addToChat([], "sara", "Hello Huzaifa,", "piece");
+    c = addToChat(c, "sara", " how are you?", "piece");
+    c = addToChat(c, "you", "Theek  hoon", "piece");
+    expect(c).toEqual([
+      { who: "sara", text: "Hello Huzaifa, how are you?" },
+      { who: "you", text: "Theek hoon" },
+    ]);
+  });
+  it("a whole turn (typed answer) always gets its own line; blanks are ignored", () => {
+    let c = addToChat([], "you", "I said this", "piece");
+    c = addToChat(c, "you", "  and typed this ", "turn");
+    c = addToChat(c, "you", "   ", "turn");
+    expect(c).toEqual([
+      { who: "you", text: "I said this" },
+      { who: "you", text: "and typed this" },
+    ]);
+  });
+  it("keeps only the newest CHAT_MAX_LINES lines", () => {
+    let c = addToChat([], "you", "line 0", "turn");
+    for (let i = 1; i <= CHAT_MAX_LINES; i++) c = addToChat(c, i % 2 ? "sara" : "you", `line ${i}`, "turn");
+    expect(c).toHaveLength(CHAT_MAX_LINES);
+    expect(c[0].text).toBe("line 1");
+  });
+});
+
+describe("skill gap groups", () => {
+  it("to-learn first, then shown, then on CV; empty groups dropped", () => {
+    const g = groupSkillGap([
+      { skill: "React", status: "on-cv" as const },
+      { skill: "Docker", status: "missing" as const },
+    ]);
+    expect(g.map((x) => x.status)).toEqual(["missing", "on-cv"]);
+    expect(g[0].items[0].skill).toBe("Docker");
   });
 });

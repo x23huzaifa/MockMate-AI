@@ -5,11 +5,13 @@
  * and the client. In development, Vite runs as Express middleware (with HMR).
  * In production (NODE_ENV=production), the prebuilt client in dist/ is served
  * statically. Unknown /api routes return JSON 404s; everything else falls back
- * to index.html for client-side routing.
+ * to index.html for client-side routing. The live voice call uses a
+ * WebSocket on the same port (server/routes/liveVoice.ts).
  */
 import cookieParser from "cookie-parser";
 import express from "express";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { ENV } from "./env.js";
 import { aiStartupLine, aiStatus } from "../ai/index.js";
@@ -37,6 +39,7 @@ import progressRoutes from "../routes/progress.js";
 import notificationsRoutes from "../routes/notifications.js";
 import contactRoutes from "../routes/contact.js";
 import liveInterviewRoutes from "../routes/liveInterview.js";
+import { attachLiveVoice } from "../routes/liveVoice.js";
 
 const app = express();
 // Task 08 (M-B6): explicit proxy trust — default false (no proxy, local
@@ -163,7 +166,11 @@ async function start(): Promise<void> {
   // answered with generic JSON instead of Express's stack-trace default.
   app.use(errorHandler);
 
-  app.listen(ENV.PORT, () => {
+  // A plain Node HTTP server (instead of app.listen) so the live voice
+  // call's WebSocket can share port 3100 with the REST API.
+  const server = http.createServer(app);
+  attachLiveVoice(server);
+  server.listen(ENV.PORT, () => {
     console.log(
       `[mockmate-ai] Server running on http://localhost:${ENV.PORT}/ (${ENV.NODE_ENV})`
     );

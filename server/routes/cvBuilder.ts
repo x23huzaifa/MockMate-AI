@@ -3,6 +3,8 @@
  *
  * - GET    /              → list my documents (id, title, template, updatedAt)
  * - POST   /              → create a document { title?, template? }
+ *                          template = classic | modern | minimal | executive
+ *                          (legacy "professional" is accepted → executive)
  * - GET    /:id           → full document
  * - PUT    /:id           → update { title?, template?, content? }
  * - DELETE /:id           → delete document
@@ -34,6 +36,12 @@ import { requireAuth } from "../middleware/requireAuth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { aiAssistLimiter } from "../lib/rateLimit.js";
 import { ownsCv } from "../lib/cvFiles.js";
+import {
+  DEFAULT_CV_TEMPLATE,
+  TEMPLATE_ERROR,
+  isValidTemplate,
+  normalizeTemplate,
+} from "../lib/cvTemplates.js";
 import { getQuestionProvider } from "../ai/index.js";
 import {
   AIConfigError,
@@ -84,12 +92,6 @@ export interface ValidationResult<T> {
   error?: string;
 }
 
-export function isValidTemplate(value: unknown): boolean {
-  return (
-    value === "modern" || value === "minimal" || value === "professional"
-  );
-}
-
 export function validateCreateInput(
   body: unknown
 ): ValidationResult<{ title: string; template: string }> {
@@ -107,14 +109,15 @@ export function validateCreateInput(
       error: `Title must be at most ${CV_DOC_TITLE_MAX_LENGTH} characters.`,
     };
   }
-  const template = b.template === undefined ? "modern" : b.template;
+  const template = b.template === undefined ? DEFAULT_CV_TEMPLATE : b.template;
   if (!isValidTemplate(template)) {
-    return {
-      ok: false,
-      error: "Template must be one of: modern, minimal, professional.",
-    };
+    return { ok: false, error: TEMPLATE_ERROR };
   }
-  return { ok: true, value: { title: title.trim(), template: template as string } };
+  // Legacy ids (e.g. "professional") are stored as the new id.
+  return {
+    ok: true,
+    value: { title: title.trim(), template: normalizeTemplate(template) },
+  };
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -235,7 +238,7 @@ export function toPublicDocument(row: CvDocument) {
   return {
     id: row.id,
     title: row.title,
-    template: row.template,
+    template: normalizeTemplate(row.template),
     content: row.content,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -246,7 +249,7 @@ export function toDocumentSummary(row: CvDocument) {
   return {
     id: row.id,
     title: row.title,
-    template: row.template,
+    template: normalizeTemplate(row.template),
     updatedAt: row.updatedAt,
   };
 }
@@ -475,7 +478,7 @@ router.post(
     await db.insert(cvDocuments).values({
       userId,
       title,
-      template: "modern",
+      template: DEFAULT_CV_TEMPLATE,
       content,
     });
     const rows = await db
@@ -540,12 +543,10 @@ router.put(
     }
     if (b.template !== undefined) {
       if (!isValidTemplate(b.template)) {
-        res.status(400).json({
-          error: "Template must be one of: modern, minimal, professional.",
-        });
+        res.status(400).json({ error: TEMPLATE_ERROR });
         return;
       }
-      patch.template = b.template as string;
+      patch.template = normalizeTemplate(b.template);
     }
     if (b.content !== undefined) {
       const checked = validateContent(b.content);
@@ -592,7 +593,7 @@ router.post(
     await db.insert(cvDocuments).values({
       userId: doc.userId,
       title: `${doc.title} (copy)`.slice(0, CV_DOC_TITLE_MAX_LENGTH),
-      template: doc.template,
+      template: normalizeTemplate(doc.template),
       content: doc.content,
     });
     const rows = await db

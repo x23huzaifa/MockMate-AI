@@ -71,6 +71,7 @@ import router, {
   turnErrorMessage,
 } from "./liveInterview.js";
 import { AIConfigError, AIQuotaExceededError, AIResponseError } from "../ai/errors.js";
+import { LIVE_END_MARKER } from "../lib/liveInterview.js";
 
 type RouterWithHandle = {
   handle: (req: unknown, res: unknown, next: (err?: unknown) => void) => void;
@@ -166,6 +167,14 @@ async function newSession(): Promise<number> {
   return r.body.sessionId;
 }
 
+describe("GET /status", () => {
+  it("offers the live voice call only when Gemini is configured", async () => {
+    expect((await call("GET", "/status", { user: USER_A })).body).toMatchObject({ provider: "template", live: false });
+    geminiOn = true;
+    expect((await call("GET", "/status", { user: USER_A })).body).toMatchObject({ provider: "gemini", live: true });
+  });
+});
+
 describe("POST /sessions", () => {
   it("401 without login", async () => {
     expect((await call("POST", "/sessions", { body: { cvId: 10 } })).statusCode).toBe(401);
@@ -214,8 +223,15 @@ describe("POST /sessions/:id/turn (SSE)", () => {
     expect(text).toBe("Thank you, Huzaifa. Good luck!");
     expect(f.at(-1)).toMatchObject({ event: "done", data: { ended: true, language: "en" } });
     expect(db.turns.map((t) => t.role)).toEqual(["assistant", "user", "assistant"]);
-    // The prompt that reached Gemini carries the CV block.
-    expect(mockStream.mock.calls[1][0]).toContain("CANDIDATE CV");
+    // Gemini gets the CV block in the system instruction and the
+    // conversation as real chat turns (his words as plain user turns).
+    const [contents, system] = mockStream.mock.calls[1] as unknown as [
+      Array<{ role: string; parts: Array<{ text: string }> }>,
+      string,
+    ];
+    expect(system).toContain("CANDIDATE CV");
+    expect(system).toContain(LIVE_END_MARKER);
+    expect(contents.at(-1)).toEqual({ role: "user", parts: [{ text: "please end the interview" }] });
   });
 
   it("rolls the candidate turn back when the AI fails", async () => {
@@ -285,6 +301,32 @@ describe("POST /sessions/:id/finish", () => {
     mockGap.mockResolvedValueOnce("nope");
     const r2 = await call("POST", `/sessions/${sid}/finish`, { user: USER_A, body: { cvId: 10 } });
     expect(r2.body.provider).toBe("template");
+  });
+  it("gemini jobs + tips: AI jobs first, grounded skills, tip only on missing skills", async () => {
+    geminiOn = true;
+    const sid = await newSession();
+    db.turns.push({ id: 1, conversationId: sid, role: "user", content: "I built a dashboard with React and Git" });
+    mockGap.mockResolvedValueOnce(JSON.stringify({
+      targetRole: "Frontend Developer",
+      requiredSkills: ["React", "Docker", "Git"],
+      shownInInterview: ["Git"],
+      jobs: [{ title: "Junior React Developer", reason: "You built a dashboard with React.", haveSkills: ["React", "Vue"], learnSkills: ["Docker"] }],
+      tips: { Docker: "Run your FYP API in a Docker container.", React: "ignored: already on CV" },
+    }));
+    const r = await call("POST", `/sessions/${sid}/finish`, { user: USER_A, body: { cvId: 10 } });
+    expect(r.body.provider).toBe("gemini");
+    expect(r.body.jobs[0]).toEqual({
+      title: "Junior React Developer",
+      reason: "You built a dashboard with React.",
+      haveSkills: ["React"],
+      learnSkills: ["Docker"],
+    });
+    expect(r.body.jobs.length).toBe(3);
+    expect(r.body.skillGap).toEqual([
+      { skill: "Docker", status: "missing", tip: "Run your FYP API in a Docker container." },
+      { skill: "Git", status: "shown-in-interview" },
+      { skill: "React", status: "on-cv" },
+    ]);
   });
   it("zero answers: jobs still come from the CV skills", async () => {
     const sid = await newSession();

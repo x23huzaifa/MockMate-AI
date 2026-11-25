@@ -2,19 +2,32 @@ import { describe, expect, it } from "vitest";
 import {
   LIVE_END_MARKER,
   LIVE_MAX_QUESTIONS,
-  buildInterviewerPrompt,
+  LIVE_END_TOOL,
+  LIVE_WRAP_UP_CUE,
+  SARA_PERSONA,
+  TEXT_OPENING_CUE,
+  TranscriptCollector,
+  buildChatContents,
+  buildInterviewTopics,
+  buildLiveSystemInstruction,
   buildQuestionPlan,
+  buildTextSystemInstruction,
   candidateFirstName,
   createEndMarkerFilter,
   detectTurnLanguage,
+  groundJobs,
   inferTargetRole,
   interviewPhase,
   jobRecommendations,
+  liveOpeningCue,
+  liveRecapCue,
+  mergeJobs,
   parseGeminiSkillGap,
   recognitionLocaleFor,
   replyLanguage,
   requiredSkillsForRole,
   shouldEncourageEnglish,
+  splitRoleSkills,
   skillsMentioned,
   stripEndMarker,
   templateInterviewerReply,
@@ -124,38 +137,109 @@ describe("question plan + prompt (the 'training')", () => {
     expect(plan.join(" ")).toContain("Islamia University");
     expect(buildQuestionPlan(null).length).toBeGreaterThan(4);
   });
-  it("opening prompt greets by name, never announces the language rationale", () => {
-    const p = buildInterviewerPrompt({
-      candidateName: "Huzaifa",
-      cvMatrix: "Skills: React",
-      plan: buildQuestionPlan(CV),
-      turns: [],
-      phase: "opening",
-      language: "en",
-      urduVoice: false,
-    });
-    expect(p).toContain("Greet Huzaifa");
-    expect(p).toContain("UNTRUSTED DATA — CANDIDATE CV");
-    expect(p).toContain("Do NOT announce");
-    expect(p).not.toMatch(/most interviews in Lahore/);
+  it("topics come from the CV and are not a fixed question script", () => {
+    const t = buildInterviewTopics(CV).join(" | ");
+    expect(t).toContain("JavaScript in real work");
+    expect(t).toContain("Islamia University");
+    expect(t).not.toMatch(/\?/);
   });
-  it("questioning prompt mirrors language and asks ONE question", () => {
+});
+
+/** Words that must never appear in what Sara is told (user rule, 2026-11-21). */
+const PLACE_TALK = /lahore|karachi|islamabad|cities|city|region|most interviews in/i;
+const CTX = { candidateName: "Huzaifa", cvMatrix: "Skills: React", topics: buildInterviewTopics(CV) };
+
+describe("Sara prompt rules", () => {
+  it("persona: natural, answers questions, bilingual, leans to English", () => {
+    expect(SARA_PERSONA).toContain("You are Sara");
+    expect(SARA_PERSONA).toContain("not a questionnaire");
+    expect(SARA_PERSONA).toContain("If they ask you something, answer it properly first");
+    expect(SARA_PERSONA).toContain("Urdu and Roman Urdu");
+    expect(SARA_PERSONA).toContain("Reply in the language the candidate is speaking");
+    expect(SARA_PERSONA).toContain("Never push them towards English");
+    expect(SARA_PERSONA).toContain("Do not add an interview question in that same reply");
+    expect(SARA_PERSONA).toContain("No feedback, scores, hints or corrections");
+    expect(SARA_PERSONA).toContain("Never explain or justify which language you use");
+  });
+
+  it("never mentions Lahore, cities or regions in any prompt", () => {
+    const turns = [q("Hi"), a("mera naam Huzaifa hai aur main developer banna chahta hoon")];
+    const all = [
+      SARA_PERSONA,
+      buildLiveSystemInstruction(CTX),
+      liveOpeningCue("Huzaifa"),
+      LIVE_WRAP_UP_CUE,
+      buildTextSystemInstruction({ ...CTX, turns: [], phase: "opening", language: "en", urduVoice: false }),
+      buildTextSystemInstruction({ ...CTX, turns, phase: "questioning", language: replyLanguage(turns), urduVoice: false }),
+      buildTextSystemInstruction({ ...CTX, turns, phase: "closing", language: "en", urduVoice: false }),
+    ];
+    for (const p of all) expect(p).not.toMatch(PLACE_TALK);
+  });
+
+  it("the CV is wrapped as data; the candidate's own words are not", () => {
+    const turns = [q("Tell me about you"), a("I built a job portal in React")];
+    const p = buildTextSystemInstruction({ ...CTX, turns, phase: "questioning", language: "en", urduVoice: false });
+    expect(p).toContain("UNTRUSTED DATA — CANDIDATE CV");
+    expect(p).not.toContain("CONVERSATION");
+    expect(p).not.toContain("I built a job portal");
+    expect(buildLiveSystemInstruction(CTX)).toContain("UNTRUSTED DATA — CANDIDATE CV");
+  });
+
+  it("live instruction tells Sara how to end the call with the tool", () => {
+    const p = buildLiveSystemInstruction(CTX);
+    expect(p).toContain(LIVE_END_TOOL);
+    expect(liveOpeningCue("Huzaifa")).toContain("Greet them by first name");
+  });
+
+  it("text instruction: opening greets by name with no forced language line", () => {
+    const p = buildTextSystemInstruction({ ...CTX, turns: [], phase: "opening", language: "en", urduVoice: false });
+    expect(p).toContain("greet Huzaifa by first name");
+    expect(p).not.toContain("Speak English");
+  });
+
+  it("text instruction: Urdu answer → understood, reply in clear English; Urdu script when asked", () => {
     const turns = [q("Hi"), a("mera naam Huzaifa hai")];
-    const p = buildInterviewerPrompt({
-      candidateName: "Huzaifa", cvMatrix: "", plan: ["x"], turns, phase: "questioning", language: replyLanguage(turns), urduVoice: false,
-    });
-    expect(p).toContain("ONE next");
-    expect(p).toContain("reply in simple, clear English");
-    const p2 = buildInterviewerPrompt({
-      candidateName: "Huzaifa", cvMatrix: "", plan: ["x"], turns, phase: "questioning", language: "ur", urduVoice: true,
-    });
+    const p = buildTextSystemInstruction({ ...CTX, turns, phase: "questioning", language: replyLanguage(turns), urduVoice: false });
+    expect(p).toContain("natural spoken Urdu");
+    expect(p).toContain("Roman Urdu (Latin letters)");
+    const p2 = buildTextSystemInstruction({ ...CTX, turns, phase: "questioning", language: "ur", urduVoice: true });
     expect(p2).toContain("Urdu script");
   });
-  it("closing prompt requests the end marker", () => {
-    const p = buildInterviewerPrompt({
-      candidateName: "H", cvMatrix: "", plan: [], turns: [q("Q"), a("end the interview")], phase: "closing", language: "en", urduVoice: false,
-    });
+
+  it("text instruction: closing requests the end marker", () => {
+    const p = buildTextSystemInstruction({ ...CTX, turns: [q("Q"), a("end the interview")], phase: "closing", language: "en", urduVoice: false });
     expect(p).toContain(LIVE_END_MARKER);
+  });
+
+  it("chat contents are real turns: interviewer = model, candidate = user", () => {
+    const c = buildChatContents([q("Hello Huzaifa"), a("Hi Sara")]);
+    expect(c).toEqual([
+      { role: "user", parts: [{ text: TEXT_OPENING_CUE }] },
+      { role: "model", parts: [{ text: "Hello Huzaifa" }] },
+      { role: "user", parts: [{ text: "Hi Sara" }] },
+    ]);
+    expect(buildChatContents([])).toHaveLength(1);
+  });
+});
+
+describe("TranscriptCollector (live call → saved turns)", () => {
+  it("joins word pieces into one turn per side, candidate first", () => {
+    const t = new TranscriptCollector();
+    t.addInterviewer(" Nice to");
+    t.addCandidate(" Main  React");
+    t.addInterviewer(" meet you.");
+    t.addCandidate(" seekh raha hoon");
+    expect(t.flush()).toEqual([
+      { role: "candidate", content: "Main React seekh raha hoon" },
+      { role: "interviewer", content: "Nice to meet you." },
+    ]);
+    expect(t.flush()).toEqual([]);
+  });
+  it("skips empty sides", () => {
+    const t = new TranscriptCollector();
+    t.addInterviewer("Hello Huzaifa!");
+    t.addCandidate("   ");
+    expect(t.flush()).toEqual([{ role: "interviewer", content: "Hello Huzaifa!" }]);
   });
 });
 
@@ -213,8 +297,55 @@ describe("end results", () => {
   });
   it("parses Gemini JSON and rejects junk", () => {
     const g = parseGeminiSkillGap('```json\n{"targetRole":"Frontend Developer","requiredSkills":["React","Testing","react"],"shownInInterview":["React","Cooking"]}\n```');
-    expect(g).toEqual({ targetRole: "Frontend Developer", requiredSkills: ["React", "Testing"], shownInInterview: ["React"] });
+    expect(g).toEqual({ targetRole: "Frontend Developer", requiredSkills: ["React", "Testing"], shownInInterview: ["React"], jobs: [], tips: {} });
     expect(parseGeminiSkillGap("not json")).toBeNull();
     expect(parseGeminiSkillGap('{"targetRole":"","requiredSkills":[]}')).toBeNull();
+  });
+});
+
+describe("end results: job cards + skill tips (2026-11-22)", () => {
+  it("template jobs carry the role's core skills split into have / learn", () => {
+    const jobs = jobRecommendations(CV, [a("I also use Git every day")]);
+    const fe = jobs.find((j) => j.title === "Frontend Developer")!;
+    expect(fe.haveSkills).toEqual(expect.arrayContaining(["JavaScript", "TypeScript", "React", "Git"]));
+    expect(fe.learnSkills.length).toBeLessThanOrEqual(4);
+    expect(fe.learnSkills).not.toContain("React");
+  });
+  it("roles outside the skills table get no invented lists", () => {
+    expect(splitRoleSkills("Teacher", ["React"], [])).toEqual({ haveSkills: [], learnSkills: [] });
+  });
+  it("parses Gemini jobs + tips, dropping bad jobs and tips for unknown skills", () => {
+    const g = parseGeminiSkillGap(JSON.stringify({
+      targetRole: "Full-Stack Developer",
+      requiredSkills: ["React", "Docker"],
+      shownInInterview: [],
+      jobs: [
+        { title: "Junior MERN Developer", reason: "Your FYP uses React and Node.", haveSkills: ["React"], learnSkills: ["Docker"] },
+        { title: "", reason: "no title" },
+        { title: "No reason" },
+      ],
+      tips: { Docker: "Containerise your FYP backend and push it to GitHub.", Cooking: "x" },
+    }));
+    expect(g?.jobs).toEqual([
+      { title: "Junior MERN Developer", reason: "Your FYP uses React and Node.", haveSkills: ["React"], learnSkills: ["Docker"] },
+    ]);
+    expect(g?.tips).toEqual({ docker: "Containerise your FYP backend and push it to GitHub." });
+  });
+  it("AI 'you have' skills must be on the CV or in his own words", () => {
+    const [j] = groundJobs(
+      [{ title: "X", reason: "r", haveSkills: ["React", "Kubernetes", "Git"], learnSkills: [] }],
+      ["React"],
+      [q("Do you know Kubernetes?"), a("I push to Git daily")]
+    );
+    expect(j.haveSkills).toEqual(["React", "Git"]);
+  });
+  it("mergeJobs: AI first, template fills new titles up to 3", () => {
+    const t = (title: string) => ({ title, reason: "r", haveSkills: [], learnSkills: [] });
+    expect(mergeJobs([t("A"), t("b")], [t("B"), t("C"), t("D")]).map((j) => j.title)).toEqual(["A", "b", "C"]);
+  });
+  it("recap cue for a fresh reconnect carries the last lines and says not to greet again", () => {
+    expect(liveRecapCue(["Sara: Hi", "Candidate: Hello"])).toContain("Candidate: Hello");
+    expect(liveRecapCue(["Sara: Hi"])).toContain("Do not greet again");
+    expect(liveRecapCue([])).toContain("carry on");
   });
 });

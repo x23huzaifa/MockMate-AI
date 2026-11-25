@@ -34,21 +34,17 @@ declare global {
   }
 }
 
-export async function requireAuth(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  const token: unknown = req.cookies?.[SESSION_COOKIE];
-  if (typeof token !== "string" || token.length === 0) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
+/**
+ * Checks a session token exactly as described above and returns the
+ * current user, or null. Shared by requireAuth (REST) and the live voice
+ * WebSocket, whose upgrade request does not pass through Express.
+ */
+export async function authenticateToken(
+  token: unknown
+): Promise<{ id: number; role: string } | null> {
+  if (typeof token !== "string" || token.length === 0) return null;
   const session = await verifySession(token);
-  if (!session) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
+  if (!session) return null;
   let rows;
   try {
     rows = await db
@@ -62,19 +58,24 @@ export async function requireAuth(
       .limit(1);
   } catch {
     // Fail closed: if the user cannot be checked, the token is not trusted.
-    res.status(401).json({ error: "Unauthorized" });
-    return;
+    return null;
   }
   const user = rows[0] ?? null;
+  if (!user || user.tokenVersion !== session.tokenVersion) return null;
+  // Authoritative role comes from the database, never from the JWT claim.
+  return { id: user.id, role: user.role };
+}
+
+export async function requireAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const user = await authenticateToken(req.cookies?.[SESSION_COOKIE]);
   if (!user) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
-  if (user.tokenVersion !== session.tokenVersion) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
-  // Authoritative role comes from the database, never from the JWT claim.
-  req.user = { id: user.id, role: user.role };
+  req.user = user;
   next();
 }

@@ -10,7 +10,12 @@ import {
   withModelFallback,
 } from "./modelFallback.js";
 import { DEFAULT_GEMINI_MODEL } from "./config.js";
-import { analyzeSkillGapRaw, streamInterviewerReply } from "./liveInterviewProvider.js";
+import {
+  MINIMAL_THINKING,
+  analyzeSkillGapRaw,
+  isThinkingConfigError,
+  streamInterviewerReply,
+} from "./liveInterviewProvider.js";
 import { AIConfigError, AIQuotaExceededError, AIResponseError } from "./errors.js";
 
 function apiError(status: number, message: string): Error {
@@ -95,7 +100,45 @@ describe("withModelFallback", () => {
   });
 });
 
+const MSG = [{ role: "user" as const, parts: [{ text: "p" }] }];
+
 describe("streamInterviewerReply with fallback", () => {
+  it("asks for minimal thinking and sends real chat turns", async () => {
+    const seen: Array<{ contents: unknown; config?: { thinkingConfig?: unknown } }> = [];
+    const client = {
+      models: {
+        generateContentStream: vi.fn(async (p: { model: string; contents: unknown; config?: { thinkingConfig?: unknown } }) => {
+          seen.push(p);
+          return chunks("Hi.");
+        }),
+        generateContent: vi.fn(),
+      },
+    };
+    await streamInterviewerReply(MSG, "s", () => {}, { client });
+    expect(seen[0].contents).toEqual(MSG);
+    expect(seen[0].config?.thinkingConfig).toEqual(MINIMAL_THINKING);
+  });
+
+  it("asks the same model again without thinking if it rejects the setting", async () => {
+    const calls: Array<{ model: string; thinking: boolean }> = [];
+    const client = {
+      models: {
+        generateContentStream: vi.fn(async (p: { model: string; config?: { thinkingConfig?: unknown } }) => {
+          calls.push({ model: p.model, thinking: !!p.config?.thinkingConfig });
+          if (p.config?.thinkingConfig) throw apiError(400, "thinking_level is not supported by this model");
+          return chunks("Hi.");
+        }),
+        generateContent: vi.fn(),
+      },
+    };
+    expect(await streamInterviewerReply(MSG, "s", () => {}, { client })).toBe("Hi.");
+    expect(calls).toEqual([
+      { model: "gemini-3.8-flash", thinking: true },
+      { model: "gemini-3.8-flash", thinking: false },
+    ]);
+    expect(isThinkingConfigError(new Error("Gemini timed out."))).toBe(false);
+  });
+
   it("moves to the next model when the configured one answers 503", async () => {
     const models: string[] = [];
     const client = {
@@ -109,7 +152,7 @@ describe("streamInterviewerReply with fallback", () => {
       },
     };
     const deltas: string[] = [];
-    const full = await streamInterviewerReply("prompt", "system", (t) => deltas.push(t), { client });
+    const full = await streamInterviewerReply(MSG, "system", (t) => deltas.push(t), { client });
     expect(full).toBe("Hello Huzaifa.");
     expect(deltas).toEqual(["Hello ", "Huzaifa."]);
     expect(models).toEqual(["gemini-3.8-flash", "gemini-flash-latest"]);
@@ -127,7 +170,7 @@ describe("streamInterviewerReply with fallback", () => {
         generateContent: vi.fn(),
       },
     };
-    const full = await streamInterviewerReply("p", "s", () => {}, { client, tokenTimeoutMs: 30 });
+    const full = await streamInterviewerReply(MSG, "s", () => {}, { client, tokenTimeoutMs: 30 });
     expect(full).toBe("Hi.");
     expect(models).toEqual(["gemini-3.8-flash", "gemini-flash-latest"]);
   });
@@ -146,7 +189,7 @@ describe("streamInterviewerReply with fallback", () => {
     };
     const deltas: string[] = [];
     await expect(
-      streamInterviewerReply("p", "s", (t) => deltas.push(t), { client })
+      streamInterviewerReply(MSG, "s", (t) => deltas.push(t), { client })
     ).rejects.toBeInstanceOf(AIResponseError);
     expect(deltas).toEqual(["Hello "]);
     expect(client.models.generateContentStream).toHaveBeenCalledTimes(1);
@@ -159,7 +202,7 @@ describe("streamInterviewerReply with fallback", () => {
         generateContent: vi.fn(),
       },
     };
-    await expect(streamInterviewerReply("p", "s", () => {}, { client })).rejects.toThrow(
+    await expect(streamInterviewerReply(MSG, "s", () => {}, { client })).rejects.toThrow(
       "Gemini is busy right now (high demand)."
     );
     expect(client.models.generateContentStream).toHaveBeenCalledTimes(3);
@@ -172,7 +215,7 @@ describe("streamInterviewerReply with fallback", () => {
         generateContent: vi.fn(),
       },
     };
-    await expect(streamInterviewerReply("p", "s", () => {}, { client: bad })).rejects.toBeInstanceOf(
+    await expect(streamInterviewerReply(MSG, "s", () => {}, { client: bad })).rejects.toBeInstanceOf(
       AIConfigError
     );
     expect(bad.models.generateContentStream).toHaveBeenCalledTimes(1);
@@ -182,7 +225,7 @@ describe("streamInterviewerReply with fallback", () => {
         generateContent: vi.fn(),
       },
     };
-    await expect(streamInterviewerReply("p", "s", () => {}, { client: quota })).rejects.toBeInstanceOf(
+    await expect(streamInterviewerReply(MSG, "s", () => {}, { client: quota })).rejects.toBeInstanceOf(
       AIQuotaExceededError
     );
     expect(quota.models.generateContentStream).toHaveBeenCalledTimes(1);
