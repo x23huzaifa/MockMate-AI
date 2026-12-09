@@ -1,0 +1,45 @@
+/* Practice streak badge + reminder (components/PracticeStreak.tsx).
+ * Colours come from the theme variables in site.css, so light and dark
+ * both work. Wraps cleanly on a 375 px phone screen. */
+.mm-streak {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  max-width: 100%;
+  margin: 8px 0;
+}
+.mm-streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--li-line);
+  background: var(--mm-warm-soft);
+  color: var(--li-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mm-streak-icon {
+  color: var(--mm-orange);
+  flex: none;
+}
+html[data-theme="dark"] .mm-streak-icon {
+  color: var(--mm-peach);
+}
+.mm-streak-reminder {
+  box-sizing: border-box;
+  flex: 1 1 220px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--li-line);
+  background: var(--mm-accent-soft);
+  color: var(--li-ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

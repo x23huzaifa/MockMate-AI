@@ -1,0 +1,73 @@
+/* Answer replay list (components/AnswerReplay.tsx).
+ * Theme variables from site.css (light + dark). On narrow phones the
+ * player drops to its own full-width row. */
+.mm-replay {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--li-line);
+  border-radius: 14px;
+  background: var(--li-surface);
+  color: var(--li-ink);
+}
+.mm-replay-title {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.mm-replay-note {
+  margin: 0 0 10px;
+  color: var(--li-muted);
+  font-size: 0.85rem;
+}
+.mm-replay-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.mm-replay-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.mm-replay-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  min-width: 72px;
+}
+.mm-replay-audio {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+}
+.mm-replay-delete {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--li-line);
+  background: var(--li-field);
+  color: var(--li-danger);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.mm-replay-delete:focus-visible {
+  outline: 2px solid var(--mm-focus);
+  outline-offset: 2px;
+}
+.mm-replay-delete:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.mm-replay-error {
+  margin: 8px 0 0;
+  color: var(--li-danger);
+  font-size: 0.85rem;
+}
+@media (max-width: 420px) {
+  .mm-replay-audio {
+    flex-basis: 100%;
+  }
+}

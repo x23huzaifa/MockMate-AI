@@ -1,0 +1,54 @@
+/*
+ * Settings page layout (client/src/pages/Settings.tsx).
+ * Colours come from the --li-* variables in client/src/site.css, so the
+ * page follows the light and dark themes. Cards stack on small phones.
+ */
+.mm-settings {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 8px 0 24px;
+  box-sizing: border-box;
+  color: var(--li-ink);
+}
+.mm-settings-title {
+  margin: 0 0 4px;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.mm-settings-sub {
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: var(--li-muted);
+  overflow-wrap: anywhere;
+}
+.mm-settings-card {
+  max-width: none;
+  margin-bottom: 18px;
+  padding: 24px 24px 22px;
+}
+.mm-settings-card h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.mm-settings-text {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--li-muted);
+}
+.mm-settings-danger {
+  border-color: var(--li-danger);
+}
+.mm-settings-delete-btn {
+  background: transparent;
+  color: var(--li-danger);
+  border: 1px solid var(--li-danger);
+}
+@media (max-width: 520px) {
+  .mm-settings-card {
+    padding: 20px 16px 18px;
+  }
+}

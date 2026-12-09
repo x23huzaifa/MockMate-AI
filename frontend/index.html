@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="MockMate AI — live voice mock interviews from your CV."
+    />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="theme-color" content="#fcfbfd" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1d1b24" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="MockMate AI — live voice mock interviews" />
+    <meta property="og:description" content="Upload your CV and practise a live voice interview in English or Urdu." />
+    <meta property="og:image" content="/og-image.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>MockMate AI</title>
+  </head>
+  <body style="margin: 0">
+    <script>
+      // Apply the stored/OS theme before React mounts so the first paint
+      // already matches (no flash of the wrong theme). Mirrors the
+      // ThemeProvider logic in client/src/pages/theme.ts. Guarded so a
+      // blocked localStorage never breaks the page; default is LIGHT.
+      try {
+        var __theme = localStorage.getItem("mockmate-theme");
+        if (__theme !== "light" && __theme !== "dark") {
+          __theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        }
+        document.documentElement.setAttribute("data-theme", __theme);
+        document.body.style.background =
+          __theme === "dark" ? "#1d1b24" : "#fcfbfd";
+      } catch (e) {
+        document.body.style.background = "#fcfbfd";
+      }
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
