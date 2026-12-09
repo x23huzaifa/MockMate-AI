@@ -1,0 +1,220 @@
+/**
+ * Small pure helpers added on 29 Nov 2026 (QA fixes), kept in their own
+ * file so LiveInterview.tsx stays readable:
+ * - interview mode picker (voice only / text only / voice + text);
+ * - resume after a page refresh (session id kept in sessionStorage);
+ * - replacing a reply that the server swapped (Hindi-script guard);
+ * - measured speaking time for words per minute;
+ * - labels for the speaking numbers on the end screen.
+ */
+import type { ChatLine } from "./liveInterview";
+
+// ---- interview mode -----------------------------------------------------
+
+/**
+ * "voice" = talk only (no type box), "text" = type only (no mic, no
+ * spoken replies), "both" = talk and type (the old behaviour).
+ */
+export type InterviewMode = "voice" | "text" | "both";
+
+export const INTERVIEW_MODES: Array<{ id: InterviewMode; label: string; hint: string }> = [
+  { id: "voice", label: "Voice only", hint: "Talk to Sara, like a phone call" },
+  { id: "text", label: "Text only", hint: "Type your answers, no microphone" },
+  { id: "both", label: "Voice + text", hint: "Talk, and type when you want" },
+];
+
+export const MODE_STORAGE_KEY = "mm-interview-mode";
+
+/** Read a saved mode; anything unknown means "both" (the old default). */
+export function parseInterviewMode(raw: string | null | undefined): InterviewMode {
+  return raw === "voice" || raw === "text" || raw === "both" ? raw : "both";
+}
+
+/** Does this mode use the microphone and spoken replies? */
+export function usesVoice(mode: InterviewMode): boolean {
+  return mode !== "text";
+}
+
+/** Does this mode show the type box? */
+export function showsTypeBox(mode: InterviewMode): boolean {
+  return mode !== "voice";
+}
+
+// ---- coach mode / real interview --------------------------------------
+
+/**
+ * "coach" = Sara coaches after each answer in easy words (default);
+ * "real"  = real interview, no hints, English check on the results;
+ * "teach" = "Learn to speak": short lessons on speaking in interviews;
+ * "friend" = "Friend chat / English practice": a friendly chat, no scores.
+ */
+export type CoachMode = "coach" | "real" | "teach" | "friend";
+
+export const COACH_MODES: Array<{ id: CoachMode; label: string; short: string; hint: string }> = [
+  { id: "coach", label: "Coach mode", short: "Coach mode", hint: "Sara coaches you after each answer, in easy words" },
+  {
+    id: "real",
+    label: "Real interview + English check",
+    short: "Real interview",
+    hint: "No hints during the call — your English mistakes are listed on the results",
+  },
+  { id: "teach", label: "Learn to speak", short: "Learn to speak", hint: "Sara teaches you how to speak in an interview, step by step" },
+  {
+    id: "friend",
+    label: "Friend chat / English practice",
+    short: "Friend chat",
+    hint: "A relaxed chat with Sara — she gently helps your English, no scores",
+  },
+];
+
+export const COACH_STORAGE_KEY = "mm-coach-mode";
+
+/** Anything unknown means coach mode (the default). */
+export function parseCoachMode(raw: string | null | undefined): CoachMode {
+  return raw === "real" || raw === "teach" || raw === "friend" ? raw : "coach";
+}
+
+/** Label for an English-check item type. */
+export const ENGLISH_KIND_TEXT: Record<string, string> = {
+  tense: "Verb / tense",
+  word: "Word choice",
+  sentence: "Sentence",
+  filler: "Filler words",
+};
+
+// ---- resume after refresh -----------------------------------------------
+
+export const SESSION_STORAGE_KEY = "mm-live-session";
+
+export interface SavedSession {
+  sessionId: number;
+  cvId: number;
+  mode: InterviewMode;
+}
+
+/** Parse what we stored in sessionStorage; null when missing or broken. */
+export function parseSavedSession(raw: string | null | undefined): SavedSession | null {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    const sessionId = Number(o.sessionId);
+    const cvId = Number(o.cvId);
+    if (!Number.isInteger(sessionId) || sessionId <= 0 || !Number.isInteger(cvId) || cvId <= 0) return null;
+    return { sessionId, cvId, mode: parseInterviewMode(typeof o.mode === "string" ? o.mode : null) };
+  } catch {
+    return null;
+  }
+}
+
+/** Saved turns → chat lines on screen. */
+export function chatFromTurns(turns: ReadonlyArray<{ role: "interviewer" | "candidate"; content: string }>): ChatLine[] {
+  return turns
+    .filter((t) => t.content.trim())
+    .map((t) => ({ who: t.role === "interviewer" ? "sara" : "you", text: t.content.trim() }));
+}
+
+// ---- Hindi-script guard -------------------------------------------------
+
+/** Replace the text of Sara's newest line (the server swapped the reply). */
+export function replaceLastSara(lines: readonly ChatLine[], text: string): ChatLine[] {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].who === "sara") {
+      return [...lines.slice(0, i), { who: "sara", text }, ...lines.slice(i + 1)];
+    }
+    if (lines[i].who === "you") break; // no Sara line for this turn yet
+  }
+  return [...lines, { who: "sara", text }];
+}
+
+// ---- measured speaking time (simple voice mode) ------------------------
+
+export interface SpokenTiming {
+  spokenWords: number;
+  spokenSeconds: number;
+}
+
+/** Add one spoken answer: first heard → last heard, in milliseconds. */
+export function addSpokenAnswer(
+  total: SpokenTiming,
+  text: string,
+  firstHeardAt: number | null,
+  lastHeardAt: number | null
+): SpokenTiming {
+  const words = (text.trim().match(/\S+/g) ?? []).length;
+  if (!words || firstHeardAt === null || lastHeardAt === null || lastHeardAt < firstHeardAt) return total;
+  // A one-word answer has no real duration; count at least 1 s.
+  const secs = Math.max(1, (lastHeardAt - firstHeardAt) / 1000);
+  return { spokenWords: total.spokenWords + words, spokenSeconds: Math.round((total.spokenSeconds + secs) * 10) / 10 };
+}
+
+// ---- end screen: speaking numbers --------------------------------------
+
+export interface SpeechNumbers {
+  answerCount: number;
+  wordCount: number;
+  fillerCount: number;
+  fillerPer100Words: number;
+  avgWordsPerAnswer?: number;
+  hedgingCount?: number;
+  starFull?: number;
+  starChecked?: number;
+  wordsPerMinute?: number | null;
+}
+
+/** Rows for the "How you spoke" panel. Honest labels; nothing invented. */
+export function speechRows(s: SpeechNumbers | null | undefined): Array<{ label: string; value: string; note?: string }> {
+  if (!s || s.answerCount === 0) return [];
+  const rows: Array<{ label: string; value: string; note?: string }> = [
+    { label: "Answers", value: String(s.answerCount) },
+    { label: "Words per answer", value: String(s.avgWordsPerAnswer ?? Math.round(s.wordCount / Math.max(1, s.answerCount))) },
+    { label: "Filler words", value: `${s.fillerCount}`, note: `${s.fillerPer100Words} per 100 words (um, uh, like, basically…)` },
+  ];
+  if (typeof s.hedgingCount === "number") rows.push({ label: "Unsure words", value: String(s.hedgingCount), note: "maybe, probably, I guess…" });
+  if (typeof s.starChecked === "number" && s.starChecked > 0) {
+    rows.push({ label: "Full STAR stories", value: `${s.starFull ?? 0} of ${s.starChecked}`, note: "Situation, Task, Action, Result" });
+  }
+  rows.push(
+    typeof s.wordsPerMinute === "number"
+      ? { label: "Speaking pace", value: `${s.wordsPerMinute} words/min`, note: "measured while you spoke (about 120–160 is easy to follow)" }
+      : { label: "Speaking pace", value: "not measured", note: "only measured in simple voice mode" }
+  );
+  return rows;
+}
+
+// ---- job role picker (2026-11-29) ----------------------------------------
+
+/** Common roles offered when the CV gives no hint. */
+export const COMMON_ROLES = [
+  "Frontend Developer",
+  "Backend Developer",
+  "Full-Stack Developer",
+  "Software Engineer",
+  "Mobile App Developer",
+  "Data Analyst",
+  "QA / Test Engineer",
+  "UI/UX Designer",
+];
+
+export const ROLE_STORAGE_KEY = "mm-target-role";
+export const ROLE_MAX_LENGTH = 80;
+
+/**
+ * Role suggestions: the CV headline first (e.g. "Junior Full-Stack
+ * Developer"), then roles that fit his skills, then common roles.
+ * No duplicates (case-insensitive), at most `limit`.
+ */
+export function roleSuggestions(headline: string | null | undefined, skills: readonly string[], limit = 8): string[] {
+  const has = (re: RegExp) => skills.some((s) => re.test(s));
+  const fromSkills: string[] = [];
+  if (has(/react|vue|angular|html|css|tailwind/i)) fromSkills.push("Frontend Developer");
+  if (has(/node|express|django|flask|fastapi|spring|sql|mysql|postgres/i)) fromSkills.push("Backend Developer");
+  if (has(/react/i) && has(/node|express|sql/i)) fromSkills.push("Full-Stack Developer");
+  if (has(/flutter|kotlin|android|swift|react native/i)) fromSkills.push("Mobile App Developer");
+  if (has(/python|pandas|excel|power bi|tableau|statistics/i)) fromSkills.push("Data Analyst");
+  const out: string[] = [];
+  for (const r of [headline?.trim() ?? "", ...fromSkills, ...COMMON_ROLES]) {
+    if (r && r.length <= ROLE_MAX_LENGTH && !out.some((o) => o.toLowerCase() === r.toLowerCase())) out.push(r);
+    if (out.length >= limit) break;
+  }
+  return out;
+}

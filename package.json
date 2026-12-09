@@ -15,10 +15,12 @@
     "pdf-parse": "^1.1.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.0.0"
+    "react-router-dom": "^7.0.0",
+    "ws": "^8.23.0"
   },
   "description": "MockMate AI \u2014 AI-powered multilingual mock interview practice platform. Practice Smarter. Speak Confidently. Get Hired.",
   "devDependencies": {
+    "@playwright/test": "1.49.1",
     "@types/bcryptjs": "^3.0.0",
     "@types/cookie-parser": "^1.4.7",
     "@types/express": "^5.0.0",
@@ -27,6 +29,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^4.3.0",
     "drizzle-kit": "^0.30.0",
     "tsx": "^4.19.0",
@@ -40,14 +43,15 @@
   "name": "mockmate-ai",
   "private": true,
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.server.json",
+    "build": "vite build --config frontend/vite.config.ts && tsc -p tsconfig.server.json",
     "check": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "dev": "tsx watch server/_core/index.ts",
+    "db:generate": "drizzle-kit generate --config backend/drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config backend/drizzle.config.ts",
+    "dev": "tsx watch backend/server/_core/index.ts",
     "test": "vitest run",
-    "start": "node dist-server/server/_core/index.js",
-    "seed:admin": "tsx scripts/seed-admin.ts"
+    "e2e": "playwright test",
+    "start": "node dist-server/backend/server/_core/index.js",
+    "seed:admin": "tsx backend/scripts/seed-admin.ts"
   },
   "type": "module",
   "version": "0.1.0"

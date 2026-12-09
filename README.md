@@ -1,5 +1,16 @@
 # MockMate AI
 
+> **Naya folder structure (Dec 2026) / New folder structure**
+>
+> - `frontend/` — React app (website ka hissa jo browser mein dikhta hai): `frontend/src`, `frontend/index.html`, `frontend/public`, `frontend/vite.config.ts`
+> - `backend/` — Express server, database aur scripts: `backend/server` (_core, ai, lib, middleware, routes), `backend/drizzle` (schema + migrations), `backend/drizzle.config.ts`, `backend/scripts`
+> - `shared/` — code jo dono (frontend + backend) use karte hain (Urdu script helper)
+> - Root par sirf settings: `package.json` (ek hi), `tsconfig*.json`, `vitest.config.ts`, `playwright.config.ts`, `mockmate.bat`, `.env`
+>
+> Commands same hain: `pnpm.cmd dev`, `pnpm.cmd test`, `pnpm.cmd db:migrate` — hamesha main MockMate folder (jahan `package.json` hai) se chalayein.
+> Uploaded CVs / answer recordings ab `backend/server/uploads/` mein save hote hain.
+
+
 A live AI mock interview from your own CV. You upload your CV and a Gemini
 interviewer talks to you in real time, asking questions about your CV the way a
 human interviewer would. You answer by voice: your words show up as you speak,
@@ -11,19 +22,22 @@ hints during the interview. When it ends you get **job suggestions**, a
 
 | Part | What it uses |
 |---|---|
-| Frontend | React 19 + Vite + TypeScript (`client/`) |
-| Backend | Express 5 REST API under `/api/v1` (`server/`) |
-| Database | MySQL with Drizzle ORM and SQL migrations (`drizzle/`) |
-| AI | Google Gemini free tier, server-side key only (`server/ai/`) |
-| Voice | Browser Web Speech API for the mic and the spoken replies (free) |
+| Frontend | React 19 + Vite + TypeScript (`frontend/`) |
+| Backend | Express 5 REST API under `/api/v1` (`backend/server/`) |
+| Database | MySQL with Drizzle ORM and SQL migrations (`backend/drizzle/`) |
+| AI | Google Gemini free tier, server-side key only (`backend/server/ai/`) |
+| Voice | Gemini Live API: real-time voice in and out over a WebSocket (`backend/server/routes/liveVoice.ts`); falls back to the browser's speech features |
 | Auth | bcryptjs password hashes + JWT in an httpOnly cookie |
 
-The flow is **upload CV → read the CV text and skills (`server/lib/cvParser.ts`)
-→ build a question plan → stream the interviewer's replies (`server/routes/liveInterview.ts`,
-`server/ai/liveInterviewProvider.ts`) → end-of-interview jobs and skill gap**.
+The flow is **upload CV → read the CV text and skills (`backend/server/lib/cvParser.ts`)
+→ live voice call with the interviewer "Sara" (`backend/server/routes/liveVoice.ts`,
+`backend/server/ai/geminiLive.ts`; both sides' words are saved as interview turns)
+→ end-of-interview jobs and skill gap**. If the live call cannot connect, the
+interview continues in a simple voice mode: browser speech + a streamed text
+reply (`backend/server/routes/liveInterview.ts`, `backend/server/ai/liveInterviewProvider.ts`).
 
 If Google says the Gemini model is busy (error 503 "high demand"), the server
-automatically tries the next free model (`server/ai/modelFallback.ts`). Without a
+automatically tries the next free model (`backend/server/ai/modelFallback.ts`). Without a
 Gemini key the app still runs and uses its built-in template interviewer, and
 it says so on screen.
 
@@ -68,5 +82,6 @@ Instead of the last command you can double-click **`mockmate.bat`**
 - Use Chrome or Edge: the voice part needs the browser's speech features and
   microphone permission.
 - If Gemini fails, the dev terminal prints a line starting with
-  `[live-interview] reply failed:` or `[ai] Gemini request failed` that says why.
+  `[live-api]` (live voice call), `[live-interview] reply failed:` or
+  `[ai] Gemini request failed` that says why (the key is never printed).
 - `.env`, `node_modules/` and build output are never committed.

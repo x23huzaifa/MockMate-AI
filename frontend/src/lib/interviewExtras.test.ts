@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import {
+  COACH_MODES,
+  addSpokenAnswer,
+  chatFromTurns,
+  parseCoachMode,
+  parseInterviewMode,
+  parseSavedSession,
+  replaceLastSara,
+  showsTypeBox,
+  speechRows,
+  usesVoice,
+} from "./interviewExtras";
+import { initialSilenceState, silenceReducer } from "./liveInterview";
+
+describe("interview mode picker", () => {
+  it("voice only hides the type box; text only uses no mic", () => {
+    expect(parseInterviewMode("voice")).toBe("voice");
+    expect(parseInterviewMode("junk")).toBe("both");
+    expect(showsTypeBox("voice")).toBe(false);
+    expect(showsTypeBox("text")).toBe(true);
+    expect(usesVoice("text")).toBe(false);
+    expect(usesVoice("both")).toBe(true);
+  });
+  it("four modes, coach is the default", () => {
+    expect(COACH_MODES.map((m) => m.id)).toEqual(["coach", "real", "teach", "friend"]);
+    expect(COACH_MODES[1].label).toBe("Real interview + English check");
+    expect(COACH_MODES[2].label).toBe("Learn to speak");
+    expect(COACH_MODES[3].label).toMatch(/Friend chat/);
+    expect(parseCoachMode(null)).toBe("coach");
+    expect(parseCoachMode("teach")).toBe("teach");
+  });
+});
+
+describe("resume after refresh", () => {
+  it("parses only a valid saved session", () => {
+    expect(parseSavedSession(JSON.stringify({ sessionId: 4, cvId: 2, mode: "text" }))).toEqual({ sessionId: 4, cvId: 2, mode: "text" });
+    expect(parseSavedSession("{bad")).toBeNull();
+    expect(parseSavedSession(JSON.stringify({ sessionId: -1, cvId: 2 }))).toBeNull();
+    expect(parseSavedSession(null)).toBeNull();
+  });
+  it("turns saved turns back into chat lines", () => {
+    expect(chatFromTurns([{ role: "interviewer", content: "Hi" }, { role: "candidate", content: " me " }, { role: "candidate", content: " " }])).toEqual([
+      { who: "sara", text: "Hi" },
+      { who: "you", text: "me" },
+    ]);
+  });
+});
+
+describe("Hindi-script replace + timing + speech rows", () => {
+  it("replaces Sara's newest line only", () => {
+    const lines = [{ who: "sara" as const, text: "Q1" }, { who: "you" as const, text: "A" }, { who: "sara" as const, text: "bad" }];
+    expect(replaceLastSara(lines, "good").at(-1)).toEqual({ who: "sara", text: "good" });
+    expect(replaceLastSara(lines.slice(0, 2), "new")).toHaveLength(3);
+  });
+  it("measures speaking time from first to last heard", () => {
+    let s = silenceReducer(initialSilenceState(), { type: "result", finalText: "I am", interim: "", at: 1000 });
+    s = silenceReducer(s, { type: "result", finalText: "a student", interim: "", at: 4000 });
+    expect(s.firstHeardAt).toBe(1000);
+    const t = addSpokenAnswer({ spokenWords: 0, spokenSeconds: 0 }, "I am a student", s.firstHeardAt, s.lastHeardAt);
+    expect(t).toEqual({ spokenWords: 4, spokenSeconds: 3 });
+    expect(addSpokenAnswer(t, "x", null, null)).toBe(t);
+  });
+  it("pace says 'not measured' instead of guessing", () => {
+    const rows = speechRows({ answerCount: 2, wordCount: 40, fillerCount: 1, fillerPer100Words: 2.5, wordsPerMinute: null });
+    expect(rows.find((r) => r.label === "Speaking pace")?.value).toBe("not measured");
+    expect(speechRows({ answerCount: 0, wordCount: 0, fillerCount: 0, fillerPer100Words: 0 })).toEqual([]);
+  });
+});
