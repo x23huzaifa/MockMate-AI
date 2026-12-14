@@ -91,7 +91,6 @@ import {
   COACH_MODES,
   COACH_STORAGE_KEY,
   ROLE_MAX_LENGTH,
-  ROLE_STORAGE_KEY,
   roleSuggestions,
   ENGLISH_KIND_TEXT,
   INTERVIEW_MODES,
@@ -323,9 +322,9 @@ export default function LiveInterview() {
     parseCoachMode(safeStorage(() => window.localStorage.getItem(COACH_STORAGE_KEY)))
   );
   // Job role he is practising for (optional), saved with the session.
-  const [targetRole, setTargetRole] = useState<string>(
-    () => safeStorage(() => window.localStorage.getItem(ROLE_STORAGE_KEY)) ?? ""
-  );
+  // Always starts blank: he types his own role (suggestions below the
+  // field are never pre-selected).
+  const [targetRole, setTargetRole] = useState<string>("");
   /** Skills from his CV: role suggestions + the "Your CV skills" card. */
   const [cvSkills, setCvSkills] = useState<string[]>([]);
   /** Every saved result (for the progress chart + "better than last time"). */
@@ -1045,9 +1044,7 @@ export default function LiveInterview() {
   }
 
   function pickRole(r: string) {
-    const v = r.slice(0, ROLE_MAX_LENGTH);
-    setTargetRole(v);
-    safeStorage(() => window.localStorage.setItem(ROLE_STORAGE_KEY, v));
+    setTargetRole(r.slice(0, ROLE_MAX_LENGTH));
   }
 
   /** Mute / unmute his mic (voice + text mode, from the chat box). */

@@ -3,8 +3,9 @@
  *
  * The user asked for every extra removed after login. A round person
  * icon opens a small menu: Settings (/settings — change password,
- * delete account) and Log out. After logging out the user lands on
- * /login with "You've signed out". Closes on outside click and Escape.
+ * delete account) and Log out. The button shows the user's first name
+ * next to the icon. After logging out the user lands on the landing
+ * page (/). Closes on outside click and Escape.
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
@@ -40,6 +41,8 @@ export default function AccountMenu({
 
   if (!user) return null;
 
+  const firstName = (user.firstName?.trim() || user.name.trim().split(/\s+/)[0] || "").trim();
+
   // Same look for every menu row.
   const itemStyle: CSSProperties = {
     width: "100%",
@@ -63,12 +66,13 @@ export default function AccountMenu({
         aria-expanded={open}
         title={user.email}
         onClick={() => setOpen((o) => !o)}
-        style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer", ...buttonStyle }}
+        style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, cursor: "pointer", ...buttonStyle }}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
         </svg>
+        {firstName && <span className="mm-account-name">{firstName}</span>}
       </button>
       {open && (
         <div
@@ -104,8 +108,8 @@ export default function AccountMenu({
             onClick={async () => {
               setOpen(false);
               await logout();
-              // Clean login page with a short "You've signed out" note.
-              navigate("/login?signedout=1", { replace: true });
+              // Back to the landing page after logging out.
+              navigate("/", { replace: true });
             }}
             style={itemStyle}
           >

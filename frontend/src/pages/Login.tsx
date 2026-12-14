@@ -9,8 +9,7 @@
  *   which shows the server message plus "Resend verification email"
  *   (POST /api/v1/auth/resend-verification). A wrong password never
  *   offers the resend.
- * - After Log out the account menu sends the user to /login?signedout=1,
- *   which shows a short "You've signed out" note.
+ * - After Log out the account menu sends the user to the landing page (/).
  */
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -100,7 +99,6 @@ export default function Login() {
           <Wordmark withAi={false} />
         </div>
         <h1>Welcome back</h1>
-        <p className="mm-card-sub">Log in to start your interview.</p>
 
         {signedOut && (
           <div role="status" className="mm-alert mm-alert-info">

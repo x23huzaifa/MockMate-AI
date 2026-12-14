@@ -1,14 +1,11 @@
 /**
- * Practice streak badge + gentle in-app reminder.
- * Shows "3-day practice streak" with a small flame drawing, and when no
- * interview is finished today: "Aaj ki 5-minute practice baaki hai".
+ * Practice streak badge.
+ * Shows "3-day practice streak" with a small flame drawing.
  * In-app only (no email/push). On any error it renders nothing.
  */
 import { useEffect, useState } from "react";
 import {
   fetchPracticeStreak,
-  PRACTICE_REMINDER_TEXT,
-  shouldShowReminder,
   streakLabel,
   type PracticeStreakData,
 } from "../lib/practiceStreak";
@@ -42,8 +39,7 @@ export default function PracticeStreak({ className = "" }: { className?: string 
 
   if (!data) return null;
   const label = streakLabel(data.streakDays);
-  const remind = shouldShowReminder(data);
-  if (!label && !remind) return null;
+  if (!label) return null;
 
   return (
     <div className={`mm-streak ${className}`.trim()}>
@@ -52,11 +48,6 @@ export default function PracticeStreak({ className = "" }: { className?: string 
           <FlameIcon />
           {label}
         </span>
-      )}
-      {remind && (
-        <p className="mm-streak-reminder" role="status">
-          {PRACTICE_REMINDER_TEXT}
-        </p>
       )}
     </div>
   );

@@ -295,6 +295,23 @@ button:focus-visible,
   }
 }
 
+/* First name next to the account icon in the header. */
+.mm-account-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 540px) {
+  .mm-account-name {
+    max-width: 64px;
+    font-size: 13px;
+  }
+}
+
 /* ---- footer: brand column + link columns + bottom line --------------- */
 .mm-footer.mm-footer-full {
   display: block;
