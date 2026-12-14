@@ -1,0 +1,608 @@
+/* Site-wide look (2026-11-21 redesign).
+ *
+ * One font, one palette, shared by every page: landing, login/register,
+ * the info pages and the live interview. Light = clean white (user's
+ * SynapticForge reference). Dark = SOFT DARK GREY, never pure black
+ * (user, 23:12 PKT). The --li-* variables are also used by
+ * pages/LiveInterview.css, so the interview screen matches exactly. */
+
+/* 2026-11-23 brand theme: every colour below comes from the final MockMate
+ * logo (mm-10) — the soft ring (peach → coral → violet → periwinkle) and
+ * the interlocked "MM" (orange #F58232 → violet #7850DC). One palette for
+ * every page: landing, auth, interview, results and the CV Builder. */
+:root,
+html[data-theme="light"] {
+  --mm-font: "Segoe UI Variable Text", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mm-display: "Segoe UI Variable Display", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* brand palette (sampled from the logo ring + monogram) */
+  --mm-peach: #f7a86e;
+  --mm-orange: #f58232;
+  --mm-coral: #e8829b;
+  --mm-pink: #e8acb5;
+  --mm-lavender: #a398db;
+  --mm-violet: #7850dc;
+  --mm-periwinkle: #8c9be8;
+  --mm-grad: linear-gradient(100deg, #f58232 0%, #e0699a 48%, #7850dc 100%);
+  /* deeper stops for filled buttons so white text keeps >= 4.5:1 contrast */
+  --mm-grad-strong: linear-gradient(100deg, #c94d18 0%, #a8357f 50%, #5b34c4 100%);
+  --mm-ring: conic-gradient(from 200deg, #f7a86e, #f58232, #e8829b, #a398db, #7850dc, #8c9be8, #e8acb5, #f7a86e);
+  --mm-accent: #6a3fd6;
+  --mm-accent-soft: rgba(120, 80, 220, 0.1);
+  --mm-warm-soft: rgba(245, 130, 50, 0.12);
+  --mm-focus: #7850dc;
+  --li-bg: #fcfbfd;
+  --li-surface: #ffffff;
+  --li-field: #f6f4fa;
+  --li-ink: #171327;
+  --li-muted: #635d76;
+  --li-faint: #c6bfd6;
+  --li-pill: #171327;
+  --li-pill-ink: #ffffff;
+  --li-chip: rgba(120, 80, 220, 0.07);
+  --li-line: #e9e5f1;
+  --li-danger: #c62f3c;
+  --li-ok: #1b7a3d;
+  --li-shadow: 0 18px 50px rgba(64, 38, 120, 0.09);
+  --mm-header-bg: rgba(252, 251, 253, 0.78);
+  /* brand wordmark */
+  --mm-brand-font: var(--mm-display);
+  --mm-brand-mock: #171327;
+  --mm-brand-mate-from: #f58232;
+  --mm-brand-mate-to: #7850dc;
+}
+html[data-theme="dark"] {
+  --mm-accent: #b49cff;
+  --mm-accent-soft: rgba(163, 152, 219, 0.14);
+  --mm-warm-soft: rgba(247, 168, 110, 0.12);
+  --mm-focus: #b49cff;
+  --li-bg: #1d1b24;
+  --li-surface: #26232f;
+  --li-field: #211f29;
+  --li-ink: #efedf5;
+  --li-muted: #aaa5ba;
+  --li-faint: #4d4859;
+  --li-pill: #efedf5;
+  --li-pill-ink: #1d1b24;
+  --li-chip: rgba(255, 255, 255, 0.07);
+  --li-line: #383443;
+  --li-danger: #f28b82;
+  --li-ok: #81c995;
+  --li-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+  --mm-header-bg: rgba(29, 27, 36, 0.78);
+  --mm-brand-mock: #f4f2f9;
+  --mm-brand-mate-from: #f7a86e;
+  --mm-brand-mate-to: #b49cff;
+}
+
+body {
+  margin: 0;
+  background: var(--li-bg);
+  color: var(--li-ink);
+  font-family: var(--mm-font);
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* ---- header ----------------------------------------------------------- */
+.mm-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--li-ink);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.mm-brand-ai {
+  color: var(--li-muted);
+  font-weight: 500;
+}
+.mm-pill-sm {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--li-pill);
+  color: var(--li-pill-ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mm-link-chip {
+  text-decoration: none;
+}
+
+/* ---- footer: one thin line ------------------------------------------- */
+.mm-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 16px clamp(18px, 4vw, 56px);
+  border-top: 1px solid var(--li-line);
+  color: var(--li-muted);
+  font-size: 13px;
+}
+.mm-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.mm-footer a {
+  color: var(--li-muted);
+  text-decoration: none;
+}
+.mm-footer a:hover {
+  color: var(--li-ink);
+}
+
+/* ---- simple page frame (info + auth pages) --------------------------- */
+.mm-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--li-bg);
+  color: var(--li-ink);
+  font-family: var(--mm-font);
+}
+.mm-main {
+  flex: 1;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px clamp(18px, 4vw, 40px) 56px;
+  box-sizing: border-box;
+}
+.mm-main-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mm-kicker {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--li-muted);
+}
+.mm-h1 {
+  margin: 0 0 14px;
+  font-size: clamp(34px, 5vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+}
+.mm-lead {
+  margin: 0 0 36px;
+  max-width: 620px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--li-muted);
+}
+.mm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+.mm-tile {
+  padding: 24px;
+  border: 1px solid var(--li-line);
+  border-radius: 20px;
+  background: var(--li-surface);
+}
+.mm-tile h2 {
+  margin: 14px 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mm-tile p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--li-muted);
+}
+.mm-tile-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--li-chip);
+  color: var(--li-ink);
+}
+.mm-step-no {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--li-muted);
+}
+.mm-note {
+  margin: 28px 0 0;
+  font-size: 14px;
+  color: var(--li-muted);
+}
+.mm-prose h2 {
+  margin: 30px 0 8px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.mm-prose p {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--li-muted);
+  max-width: 680px;
+}
+.mm-prose a,
+.mm-text-link {
+  color: var(--li-ink);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+.mm-actions {
+  margin-top: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mm-pill-outline {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid var(--li-line);
+  color: var(--li-ink);
+  text-decoration: none;
+  font-size: 15px;
+  background: transparent;
+}
+
+/* ---- forms (login / register / contact) ------------------------------ */
+.mm-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 32px 30px;
+  border: 1px solid var(--li-line);
+  border-radius: 24px;
+  background: var(--li-surface);
+  box-shadow: var(--li-shadow);
+  box-sizing: border-box;
+}
+.mm-card-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 22px;
+}
+.mm-card h1 {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.mm-card-sub {
+  margin: 0 0 24px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--li-muted);
+}
+.mm-field {
+  margin-bottom: 14px;
+}
+.mm-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.mm-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--li-line);
+  background: var(--li-field);
+  color: var(--li-ink);
+  font-size: 15px;
+  box-sizing: border-box;
+  outline: none;
+}
+textarea.mm-input {
+  height: auto;
+  min-height: 140px;
+  padding: 12px 14px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.mm-input:focus {
+  border-color: var(--li-ink);
+}
+.mm-input[aria-invalid="true"] {
+  border-color: var(--li-danger);
+}
+.mm-pass {
+  position: relative;
+}
+.mm-pass .mm-input {
+  padding-right: 64px;
+}
+.mm-pass-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--li-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.mm-field-error {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--li-danger);
+}
+.mm-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--li-muted);
+}
+.mm-alert {
+  margin: 4px 0 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  border: 1px solid currentColor;
+}
+.mm-alert-error {
+  color: var(--li-danger);
+}
+.mm-alert-ok {
+  color: var(--li-ok);
+}
+.mm-alert-info {
+  color: var(--li-muted);
+  border-color: var(--li-line);
+}
+.mm-btn {
+  width: 100%;
+  height: 48px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--li-pill);
+  color: var(--li-pill-ink);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.mm-btn[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.mm-btn-ghost {
+  background: transparent;
+  color: var(--li-ink);
+  border: 1px solid var(--li-line);
+}
+.mm-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: mm-spin 0.8s linear infinite;
+}
+@keyframes mm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.mm-card-links {
+  margin: 20px 0 0;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--li-muted);
+}
+.mm-counter {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--li-muted);
+}
+@media (max-width: 520px) {
+  .mm-card {
+    padding: 28px 20px 24px;
+    border-radius: 20px;
+  }
+  .mm-footer {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* ---- landing bottom row (reference: text left, outline pills right) -- */
+.mm-hero-foot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 clamp(18px, 4vw, 56px) 28px;
+}
+.mm-hero-line {
+  margin: 0;
+  max-width: 360px;
+  font-size: 19px;
+  line-height: 1.3;
+}
+.mm-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mm-landing-title {
+  font-size: clamp(40px, 6.4vw, 92px);
+}
+@media (max-width: 640px) {
+  .mm-landing-title {
+    font-size: clamp(34px, 10vw, 52px);
+  }
+}
+
+/* ---- brand: MM mark + "MockMate" wordmark (final logo mm-10, 2026-11-23) ---- */
+.mm-mark {
+  display: block;
+  flex: none;
+  border-radius: 22%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--li-line);
+}
+.mm-wordmark {
+  font-family: var(--mm-brand-font);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.mm-wordmark-mock {
+  color: var(--mm-brand-mock);
+}
+.mm-wordmark-mate {
+  background: linear-gradient(90deg, var(--mm-brand-mate-from) 0%, var(--mm-brand-mate-from) 30%, var(--mm-brand-mate-to) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.mm-wordmark .mm-brand-ai {
+  font-family: var(--mm-font);
+  letter-spacing: 0;
+}
+.mm-footer-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mm-footer-credit .mm-wordmark {
+  font-size: 13px;
+}
+
+/* small phones: keep the header on one line (mark + "MockMate" only) */
+@media (max-width: 480px) {
+  .li-top .mm-brand {
+    gap: 8px;
+    font-size: 16px;
+  }
+  .li-top .mm-brand .mm-brand-ai {
+    display: none;
+  }
+  .li-top .mm-brand .mm-mark {
+    width: 28px;
+    height: 28px;
+  }
+  .li-top-actions .mm-pill-sm,
+  .li-top-actions .mm-link-chip {
+    padding: 0 12px;
+  }
+  .mm-hero-stage .li-content {
+    padding: 0 4px;
+  }
+}
+
+/* ---- hero headline (2026-11-29): smaller, MockMate in the logo gradient,
+   light 3D depth + small mouse tilt (see components/HeroTitle.tsx) ---- */
+.li-title.mm-hero-title,
+.mm-landing .li-title.mm-hero-title {
+  font-size: clamp(30px, 4.2vw, 56px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  max-width: 16ch;
+  margin-left: auto;
+  margin-right: auto;
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.25s ease-out;
+  will-change: transform;
+}
+.mm-hero-title .mm-hero-rest {
+  color: var(--li-ink);
+  /* Layered depth in theme colours (peach → violet), soft enough to read. */
+  text-shadow:
+    1px 1px 0 color-mix(in srgb, var(--mm-peach) 55%, transparent),
+    2px 2px 0 color-mix(in srgb, var(--mm-coral) 40%, transparent),
+    3px 3px 0 color-mix(in srgb, var(--mm-lavender) 30%, transparent),
+    6px 8px 18px color-mix(in srgb, var(--mm-violet) 22%, transparent);
+}
+.mm-hero-title .mm-hero-brand {
+  color: var(--mm-violet); /* fallback: plain violet */
+  font-weight: 750;
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .mm-hero-title .mm-hero-brand {
+    background: linear-gradient(100deg, var(--mm-peach) 0%, var(--mm-coral) 45%, var(--mm-violet) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    /* text-shadow would show through clipped text, so depth uses a filter. */
+    filter: drop-shadow(2px 3px 0 color-mix(in srgb, var(--mm-violet) 25%, transparent))
+      drop-shadow(5px 7px 12px color-mix(in srgb, var(--mm-coral) 25%, transparent));
+  }
+}
+@media (max-width: 640px) {
+  .li-title.mm-hero-title,
+  .mm-landing .li-title.mm-hero-title {
+    font-size: clamp(28px, 8.4vw, 40px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .li-title.mm-hero-title {
+    transform: none;
+    transition: none;
+  }
+}
+/* Visible "CV Builder" button on the front page. */
+.mm-cv-builder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 60px;
+  padding: 0 26px;
+  font-size: 17px;
+}
+@media (max-width: 640px) {
+  .mm-cv-builder-btn {
+    height: 52px;
+  }
+}

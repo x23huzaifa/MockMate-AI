@@ -1,0 +1,76 @@
+/* Toast messages (components/Toaster.tsx): small cards fixed at the
+ * bottom centre. Colours come from the site theme (--li-*), so light and
+ * dark mode both work. Fits a 375px phone (width capped to the screen). */
+.mm-toaster {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100vw - 24px));
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.mm-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px 12px 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--li-line);
+  border-left: 4px solid var(--li-muted);
+  background: var(--li-surface);
+  color: var(--li-ink);
+  box-shadow: var(--li-shadow);
+  font-size: 14px;
+  line-height: 1.4;
+  animation: mm-toast-in 0.18s ease-out;
+}
+.mm-toast-ok {
+  border-left-color: var(--li-ok);
+}
+.mm-toast-error {
+  border-left-color: var(--li-danger);
+}
+.mm-toast-info {
+  border-left-color: var(--mm-accent);
+}
+.mm-toast-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mm-toast-close {
+  border: 0;
+  background: transparent;
+  color: var(--li-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.mm-toast-close:focus-visible {
+  outline: 2px solid var(--mm-focus);
+  outline-offset: 2px;
+}
+@keyframes mm-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mm-toast {
+    animation: none;
+  }
+}

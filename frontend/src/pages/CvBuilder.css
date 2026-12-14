@@ -1,0 +1,714 @@
+/* CV Builder page chrome — uses ONLY the site's shared tokens from
+ * client/src/site.css (--li-* colours, --mm-font), so it matches the
+ * landing and live-interview pages in light and dark grey. Buttons are
+ * the site's black/white pills (.mm-pill-sm) and soft chips (.li-chip).
+ * The CV sheet itself is styled separately in CvPaper.css. */
+
+.cvb {
+  font-family: var(--mm-font);
+  color: var(--li-ink);
+}
+.cvb *,
+.cvb *::before,
+.cvb *::after {
+  box-sizing: border-box;
+}
+
+/* ---- page header + step indicator ------------------------------------ */
+.cvb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 32px;
+  margin: 8px 0 22px;
+}
+.cvb-title {
+  margin: 0 0 8px;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+}
+.cvb-lead {
+  margin: 0;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--li-muted);
+}
+.cvb-steps {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cvb-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 6px;
+  border-radius: 999px;
+  background: var(--li-chip);
+  color: var(--li-muted);
+  font-size: 14px;
+}
+.cvb-steps b {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--li-surface);
+  color: var(--li-ink);
+}
+.cvb-steps li.is-on {
+  background: var(--li-pill);
+  color: var(--li-pill-ink);
+}
+.cvb-steps li.is-on b {
+  background: var(--li-pill-ink);
+  color: var(--li-pill);
+}
+
+/* ---- documents bar (my CVs, new, import) ------------------------------ */
+.cvb-docbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 22px;
+  border: 1px solid var(--li-line);
+  border-radius: 20px;
+  background: var(--li-surface);
+}
+.cvb-docbar .mm-input {
+  height: 40px;
+  width: auto;
+  min-width: 0;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+.cvb-docbar-sep {
+  flex: 1;
+}
+.cvb-docbar-label {
+  font-size: 13px;
+  color: var(--li-muted);
+  padding-left: 6px;
+}
+
+/* ---- buttons: site pills + chips, a little smaller ---------------------- */
+.cvb .mm-pill-sm,
+.cvb .li-chip {
+  border: 0;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.cvb .mm-pill-sm[disabled],
+.cvb .li-chip[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.cvb .li-chip:hover {
+  background: var(--li-line);
+}
+.cvb-danger {
+  color: var(--li-danger) !important;
+}
+.cvb-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---- step 1: style picker --------------------------------------------- */
+.cvb-picker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.cvb-h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.cvb-sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--li-muted);
+}
+.cvb-styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+.cvb-style {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 12px 16px;
+  border: 1px solid var(--li-line);
+  border-radius: 20px;
+  background: var(--li-surface);
+  color: var(--li-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+.cvb-style:hover {
+  transform: translateY(-2px);
+}
+.cvb-style.is-on {
+  border-color: var(--li-ink);
+  box-shadow: 0 0 0 1px var(--li-ink);
+}
+.cvb-style:focus-visible {
+  outline: 2px solid var(--mm-focus);
+  outline-offset: 3px;
+}
+.cvb-style-name {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+.cvb-style-tick {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--li-line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cvb-style.is-on .cvb-style-tick {
+  background: var(--li-pill);
+  color: var(--li-pill-ink);
+  border-color: var(--li-pill);
+}
+.cvb-style-blurb {
+  display: block;
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--li-muted);
+}
+.cvb-picker-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+.cvb-picker-foot .mm-field {
+  margin: 0;
+  flex: 0 1 300px;
+}
+
+/* Style thumbnails: a small white sheet drawn with CSS only. Bars are the
+ * name/headings, striped blocks are text lines. */
+.cvt {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  padding: 11% 10%;
+  display: flex;
+  flex-direction: column;
+  gap: 7%;
+}
+.cvt i {
+  display: block;
+}
+.cvt-name {
+  height: 7px;
+  width: 58%;
+  border-radius: 2px;
+  background: var(--cvp-primary);
+}
+.cvt-sub {
+  height: 4px;
+  width: 40%;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: #c7ccd4;
+}
+.cvt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9%;
+  flex: 1;
+}
+.cvt-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cvt-h {
+  height: 4px;
+  width: 30%;
+  border-radius: 2px;
+  background: var(--cvp-primary);
+}
+.cvt-lines {
+  height: 32px;
+  background: repeating-linear-gradient(to bottom, #dfe3e8 0 2px, transparent 2px 5px);
+}
+/* classic: centred header, rule under it and under headings */
+.cvt--classic .cvt-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 6%;
+  border-bottom: 1.5px solid var(--cvp-primary);
+}
+.cvt--classic .cvt-h {
+  width: 100%;
+  height: 5px;
+  background: linear-gradient(to right, var(--cvp-primary) 0 32%, transparent 32%) top / 100% 3px no-repeat;
+  border-bottom: 1px solid #c4c8cf;
+  border-radius: 0;
+}
+/* modern: coloured sidebar on the left */
+.cvt--modern {
+  padding-left: 42%;
+}
+.cvt--modern .cvt-side {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: var(--cvp-primary);
+}
+.cvt--modern .cvt-head {
+  position: absolute;
+  left: 6%;
+  top: 11%;
+  width: 24%;
+  z-index: 1;
+}
+.cvt--modern .cvt-name {
+  width: 100%;
+  background: #ffffff;
+}
+.cvt--modern .cvt-sub {
+  width: 80%;
+  background: rgba(255, 255, 255, 0.5);
+}
+.cvt--modern .cvt-h {
+  background: var(--cvp-accent);
+}
+/* minimal: thin rules, headings in a left gutter */
+.cvt--minimal .cvt-name {
+  height: 6px;
+  background: #9ca3af;
+}
+.cvt--minimal .cvt-block {
+  flex-direction: row;
+  gap: 8%;
+  padding-top: 7%;
+  border-top: 1px solid #eceef1;
+}
+.cvt--minimal .cvt-h {
+  flex: none;
+  width: 22%;
+  height: 3px;
+  background: #c7ccd4;
+}
+.cvt--minimal .cvt-lines {
+  flex: 1;
+  height: 26px;
+}
+/* executive: dark band with gold line, gold heading markers */
+.cvt--executive {
+  padding-top: 40%;
+}
+.cvt--executive .cvt-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 30%;
+  padding: 10% 10% 0;
+  background: var(--cvp-primary);
+  border-bottom: 3px solid var(--cvp-accent);
+}
+.cvt--executive .cvt-name {
+  background: #ffffff;
+}
+.cvt--executive .cvt-sub {
+  background: var(--cvp-accent);
+}
+.cvt--executive .cvt-h {
+  border-left: 3px solid var(--cvp-accent);
+}
+
+/* ---- step 2: editor + live preview ----------------------------------- */
+.cvb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.cvb-toolbar .mm-input {
+  height: 40px;
+  max-width: 280px;
+  font-weight: 500;
+}
+.cvb-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 22px;
+  align-items: start;
+}
+.cvb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cvb-panel {
+  padding: 20px;
+  border: 1px solid var(--li-line);
+  border-radius: 20px;
+  background: var(--li-surface);
+}
+.cvb-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.cvb-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.cvb-panel-note {
+  font-size: 12px;
+  color: var(--li-muted);
+}
+.cvb-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0 12px;
+}
+.cvb .mm-field:last-child {
+  margin-bottom: 0;
+}
+.cvb textarea.mm-input {
+  min-height: 96px;
+}
+.cvb-entry {
+  padding: 14px;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--li-field);
+  border: 1px solid var(--li-line);
+}
+.cvb-entry .mm-input {
+  background: var(--li-surface);
+}
+.cvb-entry-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.cvb-link-btn {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--li-muted);
+  cursor: pointer;
+}
+.cvb-link-btn:hover {
+  color: var(--li-danger);
+}
+.cvb-assist {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--li-line);
+  background: var(--li-field);
+  font-size: 14px;
+}
+.cvb-assist ul {
+  margin: 8px 0 12px;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+.cvb .li-chip.is-on {
+  background: var(--li-pill);
+  color: var(--li-pill-ink);
+}
+
+/* Preview column stays in view while the form scrolls. */
+.cvb-preview {
+  position: sticky;
+  top: 16px;
+}
+.cvb-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--li-muted);
+}
+.cvb-sheet {
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: var(--li-shadow), 0 0 0 1px var(--li-line);
+}
+.cvb-empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--li-muted);
+  border: 1px dashed var(--li-line);
+  border-radius: 20px;
+}
+
+@media (max-width: 900px) {
+  .cvb-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cvb-preview {
+    position: static;
+  }
+}
+
+/* Print shows ONLY the CV sheet, not the builder around it. */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .cvb-sheet,
+  .cvb-sheet * {
+    visibility: visible !important;
+  }
+  .cvb-sheet {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}
+
+/* Guide C-5 (2026-11-27): unsaved-changes hint next to Save draft. */
+.cvb-unsaved {
+  align-self: center;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+/* ======================================================================
+   2026-11-29 additions: "Filled from your CV" banner, photo row, writing
+   spinner, and the colour polish Huzaifa asked for (gradient heading,
+   coloured section headers/cards, accent style picker). Same font; only
+   theme tokens (mm-10 peach → violet), so light and dark both work.
+   ====================================================================== */
+
+/* Gradient "CV Builder" heading, plain colour if gradients clip badly. */
+.cvb-title {
+  color: var(--mm-violet, var(--li-ink));
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .cvb-title {
+    background: var(--mm-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* Panels get a soft brand tint + a thin gradient top edge. */
+.cvb-panel {
+  position: relative;
+  background: linear-gradient(180deg, var(--mm-accent-soft, transparent), transparent 140px), var(--li-surface, transparent);
+}
+.cvb-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 20px auto 20px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--mm-grad);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* Section headers inside the form: coloured dot + accent text. */
+.cvb-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mm-accent, var(--li-ink));
+}
+.cvb-h::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mm-grad);
+}
+.cvb-entry {
+  border-left: 3px solid var(--mm-accent-soft, var(--li-line));
+}
+
+/* Step chips + style picker use the brand accent. */
+.cvb-steps li.is-on {
+  background: var(--mm-grad);
+  color: #fff;
+}
+.cvb-style.is-on {
+  border-color: var(--mm-accent);
+  box-shadow: 0 0 0 2px var(--mm-accent-soft), 0 10px 24px -14px var(--mm-accent);
+}
+.cvb-style.is-on .cvb-style-tick {
+  background: var(--mm-grad);
+  border-color: transparent;
+  color: #fff;
+}
+
+/* ---- "Filled from your CV — check and edit" banner ------------------- */
+.cvb-prefill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--mm-accent-soft, var(--li-line));
+  border-left: 4px solid var(--mm-accent);
+  border-radius: 14px;
+  background: var(--mm-accent-soft, transparent);
+  color: var(--li-ink);
+}
+.cvb-prefill strong {
+  display: block;
+  font-size: 15px;
+}
+.cvb-prefill-sub {
+  display: block;
+  font-size: 13px;
+  color: var(--li-muted, var(--li-ink));
+}
+
+/* ---- photo ------------------------------------------------------------ */
+.cvb-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.cvb-photo-thumb,
+.cvb-photo-empty {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  object-fit: cover;
+  border: 2px solid var(--mm-accent-soft, var(--li-line));
+}
+.cvb-photo-thumb.cvp-photo--circle {
+  border-radius: 50%;
+}
+.cvb-photo-thumb.cvp-photo--rounded {
+  border-radius: 16px;
+}
+.cvb-photo-thumb.cvp-photo--square {
+  border-radius: 4px;
+}
+.cvb-photo-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border-style: dashed;
+  font-size: 12px;
+  color: var(--li-muted, var(--li-ink));
+}
+.cvb-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cvb-photo-pick {
+  cursor: pointer;
+  min-height: 40px;
+}
+.cvb-photo-pick:focus-within {
+  outline: 2px solid var(--mm-focus);
+  outline-offset: 2px;
+}
+.cvb-photo-error {
+  margin: 8px 0 0;
+  color: var(--mm-coral, #c0392b);
+  font-size: 13px;
+}
+
+/* Hidden but still read by screen readers (the real file input). */
+.cvb-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* "Writing…" spinner on the AI writing help button. */
+.cvb-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: cvb-spin 0.8s linear infinite;
+}
+@keyframes cvb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cvb-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+/* Small screens: banner + photo row stack, nothing wider than the screen. */
+@media (max-width: 520px) {
+  .cvb-prefill {
+    padding: 12px;
+  }
+  .cvb-prefill > * {
+    min-width: 0;
+  }
+}

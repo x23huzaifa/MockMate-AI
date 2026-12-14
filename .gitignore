@@ -2,6 +2,11 @@ node_modules/
 .env
 dist/
 dist-server/
+backend/server/uploads/
 server/uploads/
 *.local
 .DS_Store
+
+# Playwright e2e output
+test-results/
+playwright-report/

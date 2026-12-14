@@ -1,0 +1,300 @@
+/* CV paper — the white A4 sheet shown in the live preview and saved by
+ * "Download HTML". Everything is sized in em on top of a base font set in
+ * container units (cqw), so the sheet scales with its frame width and
+ * keeps A4 proportions — the same proportions as the PDF (cvPdf.ts).
+ * Colours: --cvp-primary / --cvp-accent come from cvStyles.ts.
+ * The paper is always white like real paper, in light and dark theme. */
+
+.cvp-frame {
+  container-type: inline-size;
+  width: 100%;
+}
+.cvp {
+  --cvp-ink: #1f1b2e;
+  --cvp-muted: #635d76;
+  --cvp-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --cvp-serif: Georgia, Cambria, "Times New Roman", Times, serif;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 141.4cqw; /* 297 / 210 = A4 */
+  padding: 8.4cqw;
+  background: #ffffff;
+  color: var(--cvp-ink);
+  font-family: var(--cvp-sans);
+  font-size: 1.68cqw; /* ≈ 10pt on an A4 page */
+  line-height: 1.45;
+  text-align: left;
+}
+.cvp *,
+.cvp *::before,
+.cvp *::after {
+  box-sizing: border-box;
+}
+.cvp h1,
+.cvp h2,
+.cvp p,
+.cvp ul {
+  margin: 0;
+  padding: 0;
+}
+.cvp ul {
+  list-style: none;
+}
+
+/* ---- shared building blocks ------------------------------------------ */
+.cvp-name {
+  font-size: 2.4em;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--cvp-primary);
+}
+.cvp-headline {
+  margin-top: 0.35em !important;
+  font-size: 1.15em;
+  color: var(--cvp-muted);
+}
+.cvp-contact {
+  margin-top: 0.45em !important;
+  font-size: 0.95em;
+}
+.cvp-contact li {
+  display: inline;
+}
+.cvp-contact li + li::before {
+  content: "|";
+  margin: 0 0.9em;
+  color: var(--cvp-muted);
+}
+.cvp-sec {
+  margin-top: 1.5em;
+}
+.cvp-h {
+  font-size: 1.1em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--cvp-primary);
+  margin-bottom: 0.55em !important;
+}
+.cvp-text {
+  white-space: pre-line;
+}
+.cvp-muted {
+  color: var(--cvp-muted);
+}
+.cvp-entry + .cvp-entry {
+  margin-top: 0.7em;
+}
+.cvp-entry-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  align-items: baseline;
+}
+.cvp-date {
+  flex: none;
+  color: var(--cvp-muted);
+}
+.cvp-bullets li {
+  position: relative;
+  padding-left: 1.2em;
+}
+.cvp-bullets li::before {
+  content: "•";
+  position: absolute;
+  left: 0.2em;
+}
+/* inline-block items wrap between items, never inside one */
+.cvp-inline li {
+  display: inline-block;
+}
+.cvp-inline li:not(:last-child)::after {
+  content: "·";
+  margin: 0 0.6em;
+  color: var(--cvp-muted);
+}
+.cvp-stack li + li {
+  margin-top: 0.15em;
+}
+
+/* ---- Classic: centred serif header, ruled serif headings ------------- */
+.cvp--classic {
+  font-family: var(--cvp-serif);
+  font-size: 1.76cqw;
+}
+.cvp--classic .cvp-head {
+  text-align: center;
+  padding-bottom: 0.9em;
+  border-bottom: 1.5px solid var(--cvp-primary);
+}
+.cvp--classic .cvp-headline {
+  font-style: italic;
+}
+.cvp--classic .cvp-h {
+  font-size: 1.15em;
+  letter-spacing: 0.12em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid #c4c8cf;
+}
+
+/* ---- Modern: coloured sidebar + main column --------------------------- */
+.cvp--modern {
+  display: grid;
+  grid-template-columns: 33.6% 1fr; /* 200pt of 595pt, like the PDF */
+  padding: 0;
+}
+.cvp--modern .cvp-side {
+  background: var(--cvp-primary);
+  color: #ddd5f3;
+  padding: 11cqw 4cqw 8cqw;
+  font-size: 0.95em;
+}
+.cvp--modern .cvp-name {
+  color: #ffffff;
+  font-size: 2.1em;
+  overflow-wrap: anywhere;
+}
+.cvp--modern .cvp-headline {
+  color: #ddd5f3;
+  font-size: 1.1em;
+}
+.cvp--modern .cvp-side .cvp-h {
+  color: #ffffff;
+  font-size: 0.95em;
+  letter-spacing: 0.13em;
+}
+.cvp--modern .cvp-side li {
+  overflow-wrap: break-word;
+}
+.cvp--modern .cvp-contact-stack {
+  font-size: 0.85em;
+}
+.cvp--modern .cvp-main {
+  padding: 11cqw 6.7cqw 8cqw 5cqw;
+}
+.cvp--modern .cvp-main .cvp-sec:first-child {
+  margin-top: 0;
+}
+.cvp--modern .cvp-main .cvp-h {
+  color: var(--cvp-accent);
+}
+.cvp--modern .cvp-main .cvp-h::after {
+  content: "";
+  display: block;
+  width: 2.6em;
+  height: 2px;
+  margin-top: 0.3em;
+  background: var(--cvp-accent);
+}
+
+/* ---- Minimal: airy, hairline rules, labels in a left gutter ---------- */
+.cvp--minimal .cvp-name {
+  font-size: 2.8em;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+.cvp--minimal .cvp-contact li + li::before {
+  content: "";
+  margin: 0 1.2em;
+}
+.cvp--minimal .cvp-contact {
+  color: var(--cvp-muted);
+}
+.cvp--minimal .cvp-main {
+  margin-top: 2.2em;
+}
+.cvp--minimal .cvp-sec {
+  display: grid;
+  grid-template-columns: 11.8em 1fr;
+  margin: 0;
+  padding: 1.6em 0 1.4em;
+  border-top: 1px solid #e5e7eb;
+  color: #374151;
+}
+.cvp--minimal .cvp-h {
+  font-size: 0.85em;
+  letter-spacing: 0.15em;
+  color: var(--cvp-muted);
+  padding-top: 0.15em;
+}
+
+/* ---- Executive: dark header band with a gold line --------------------- */
+.cvp--executive {
+  padding: 0;
+}
+.cvp--executive .cvp-head {
+  background: var(--cvp-primary);
+  border-bottom: 0.4em solid var(--cvp-accent);
+  padding: 6cqw 8.4cqw 5cqw;
+}
+.cvp--executive .cvp-name {
+  font-family: var(--cvp-serif);
+  color: #ffffff;
+  font-size: 2.6em;
+}
+.cvp--executive .cvp-headline {
+  color: #f8c9a2;
+}
+.cvp--executive .cvp-contact {
+  color: #d9d2ec;
+}
+.cvp--executive .cvp-contact li + li::before {
+  content: "·";
+  color: inherit;
+}
+.cvp--executive .cvp-main {
+  padding: 4cqw 8.4cqw 8cqw;
+}
+.cvp--executive .cvp-h {
+  border-left: 0.35em solid var(--cvp-accent);
+  padding-left: 0.7em;
+  line-height: 1.1;
+}
+
+/* ---- Photo (2026-11-29): Modern, Minimal, Executive — not Classic ----- */
+.cvp-head {
+  position: relative;
+}
+.cvp-photo {
+  display: block;
+  width: 12cqw;
+  height: 12cqw;
+  object-fit: cover;
+  background: #eeeaf6;
+}
+.cvp-photo--square {
+  border-radius: 0;
+}
+.cvp-photo--rounded {
+  border-radius: 14%;
+}
+.cvp-photo--circle {
+  border-radius: 50%;
+}
+/* Header styles: photo sits on the right of the name block. */
+.cvp--minimal .cvp-head.has-photo {
+  padding-right: 15cqw;
+  min-height: 12cqw;
+}
+.cvp--executive .cvp-head.has-photo {
+  padding-right: calc(8.4cqw + 15cqw);
+}
+.cvp--minimal .cvp-head.has-photo .cvp-photo,
+.cvp--executive .cvp-head.has-photo .cvp-photo {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.cvp--executive .cvp-head.has-photo .cvp-photo {
+  right: 8.4cqw;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0.25em solid rgba(255, 255, 255, 0.85);
+}
+/* Modern: photo at the top of the sidebar. */
+.cvp--modern .cvp-head.has-photo .cvp-photo {
+  width: 16cqw;
+  height: 16cqw;
+  margin-bottom: 1em;
+  border: 0.25em solid rgba(255, 255, 255, 0.85);
+}
