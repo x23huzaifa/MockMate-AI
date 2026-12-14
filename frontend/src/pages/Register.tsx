@@ -110,7 +110,6 @@ export default function Register() {
           <Wordmark withAi={false} />
         </div>
         <h1>Create your account</h1>
-        <p className="mm-card-sub">Upload your CV and start a live interview.</p>
 
         {success ? (
           <>

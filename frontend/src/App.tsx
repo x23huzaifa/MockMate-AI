@@ -27,7 +27,7 @@
  * /logo-concepts → /
  */
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { AuthProvider, useAuth } from "./lib/auth";
 import AppShell from "./components/AppShell";
 import { HIDDEN_APP_PATHS, HIDDEN_PUBLIC_PATHS } from "./lib/hiddenRoutes";
@@ -56,6 +56,21 @@ const Admin = lazy(() => import("./pages/Admin"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Help = lazy(() => import("./pages/Help"));
 const NotAuthorized = lazy(() => import("./pages/Admin").then((m) => ({ default: m.NotAuthorized })));
+
+/**
+ * Scroll back to the top on every page change (2026-12-14): React Router
+ * keeps the old scroll position, so following a link at the bottom of a
+ * long page (e.g. "Log in" on the register page) opened the next page
+ * scrolled down. Hash-only changes are left alone so in-page anchors
+ * still work.
+ */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
 
 /**
  * Task 05 (L-9): the themed loading state for the route guards. The
@@ -111,6 +126,7 @@ function AdminRoute({ children }: { children: ReactNode }) {
 export default function App() {
   return (
     <AuthProvider>
+      <ScrollToTop />
       {/* A crash in any page shows "Kuch ghalat ho gaya" + Reload, not a blank page. */}
       <ErrorBoundary>
       <Suspense fallback={<ThemedLoading />}>
