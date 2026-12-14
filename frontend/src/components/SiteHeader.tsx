@@ -1,10 +1,9 @@
 /**
  * The one header used on every page (2026-11-21 redesign).
  *
- * Left: MockMate AI logo. Signed out: a short nav (Features / How it
- * works / About) — hidden on small screens — then Log in / Get started.
- * Signed in: no nav (the app stays minimal), the icon-only account menu.
- * Always: the light/dark icon. Sticky glass bar (brand.css .mm-header).
+ * Signed out: the public links and auth actions. Signed in: interview and
+ * CV Builder links with the icon-only account menu. Always: the home logo
+ * and light/dark icon. Sticky glass bar (brand.css .mm-header).
  * `children` lets the live interview add its call chips (timer etc.).
  */
 import type { ReactNode } from "react";
@@ -28,13 +27,19 @@ export default function SiteHeader({
   const { theme, toggleTheme } = useTheme();
   return (
     <header className="li-top mm-header">
-      <BrandLogo to={user ? "/live-interview" : "/"} onClick={onBrandClick} />
+      <BrandLogo to="/" onClick={onBrandClick} />
       {!user && (
         <nav className="mm-nav" aria-label="Main">
           <NavLink to="/features">Features</NavLink>
           <NavLink to="/how-it-works">How it works</NavLink>
           <NavLink to="/about">About</NavLink>
           <NavLink to="/help">Help</NavLink>
+        </nav>
+      )}
+      {user && (
+        <nav className="mm-app-nav" aria-label="App">
+          <Link to="/live-interview" className="mm-pill-sm">Live Interview</Link>
+          <Link to="/cv-builder" className="mm-pill-sm">CV Builder</Link>
         </nav>
       )}
       <div className="li-top-actions">
