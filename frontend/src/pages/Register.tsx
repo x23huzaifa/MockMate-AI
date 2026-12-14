@@ -3,8 +3,10 @@
  * show/hide password, inline field errors, spinner on the button).
  *
  * Auth logic is unchanged:
- * - client checks mirror the server rules (name 2–80 chars, valid
- *   email, password ≥ 8 chars); server errors are shown verbatim;
+ * - client checks mirror the server rules (first + last name combined
+ *   2–80 chars, valid email, password ≥ 8 chars, confirm password must
+ *   match); server errors are shown verbatim. The backend still stores
+ *   one `name`, so first and last name are joined before registering;
  * - Task 05 (H-5): registering does NOT sign the user in. The server
  *   answers 201 { message } — "Check your email to verify your account."
  *   with SMTP, or "Your account is ready — you can sign in now." without
@@ -21,24 +23,47 @@ import TextField from "../components/TextField";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type FieldErrors = { name?: string; email?: string; password?: string };
+type FieldErrors = {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+};
 
 /** Client-side checks before calling the server. */
-function validate(name: string, email: string, password: string): FieldErrors {
+function validate(
+  firstName: string,
+  lastName: string,
+  email: string,
+  password: string,
+  confirmPassword: string
+): FieldErrors {
   const errors: FieldErrors = {};
-  const trimmed = name.trim();
-  if (trimmed.length < 2) errors.name = "Name must be at least 2 characters long.";
-  else if (trimmed.length > 80) errors.name = "Name must be at most 80 characters long.";
+  const first = firstName.trim();
+  const last = lastName.trim();
+  if (!first) errors.firstName = "Please enter your first name.";
+  if (!last) errors.lastName = "Please enter your last name.";
+  const fullName = `${first} ${last}`.trim();
+  if (first && last && fullName.length > 80) {
+    errors.lastName = "Name must be at most 80 characters long.";
+  }
   if (!EMAIL_RE.test(email.trim())) errors.email = "Please enter a valid email address.";
   if (password.length < 8) errors.password = "Password must be at least 8 characters long.";
+  if (!confirmPassword) errors.confirmPassword = "Please confirm your password.";
+  else if (confirmPassword !== password) {
+    errors.confirmPassword = "Passwords do not match.";
+  }
   return errors;
 }
 
 export default function Register() {
   const { user, register } = useAuth();
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -49,13 +74,22 @@ export default function Register() {
   /** Create the account and show the server's message (no auto sign-in). */
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const errors = validate(name, email, password);
+    const errors = validate(firstName, lastName, email, password, confirmPassword);
     setFieldErrors(errors);
-    if (errors.name || errors.email || errors.password) return;
+    if (
+      errors.firstName ||
+      errors.lastName ||
+      errors.email ||
+      errors.password ||
+      errors.confirmPassword
+    ) {
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
-      const message = await register(name.trim(), email.trim(), password);
+      const fullName = `${firstName.trim()} ${lastName.trim()}`;
+      const message = await register(fullName, email.trim(), password);
       setSuccess(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed.");
@@ -92,13 +126,22 @@ export default function Register() {
             )}
             <form onSubmit={onSubmit} noValidate>
               <TextField
-                id="register-name"
-                label="Full name"
-                autoComplete="name"
-                value={name}
-                onChange={setName}
+                id="register-first-name"
+                label="First name"
+                autoComplete="given-name"
+                value={firstName}
+                onChange={setFirstName}
                 disabled={busy}
-                error={fieldErrors.name}
+                error={fieldErrors.firstName}
+              />
+              <TextField
+                id="register-last-name"
+                label="Last name"
+                autoComplete="family-name"
+                value={lastName}
+                onChange={setLastName}
+                disabled={busy}
+                error={fieldErrors.lastName}
               />
               <TextField
                 id="register-email"
@@ -119,6 +162,15 @@ export default function Register() {
                 disabled={busy}
                 error={fieldErrors.password}
                 hint="At least 8 characters."
+              />
+              <PasswordField
+                id="register-confirm-password"
+                label="Confirm password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                disabled={busy}
+                error={fieldErrors.confirmPassword}
               />
               <button type="submit" className="mm-btn" disabled={busy}>
                 {busy && <span className="mm-spinner" aria-hidden="true" />}
