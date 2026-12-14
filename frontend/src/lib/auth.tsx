@@ -35,6 +35,8 @@ export { apiErrorCode } from "./api";
 export interface AuthUser {
   id: number;
   name: string;
+  firstName?: string;
+  lastName?: string;
   email: string;
   role: string;
 }
@@ -49,7 +51,12 @@ interface AuthContextValue {
    * returned so the Register page can show it ("Check your email to
    * verify your account.") instead of navigating to /dashboard.
    */
-  register: (name: string, email: string, password: string) => Promise<string>;
+  register: (
+    firstName: string,
+    lastName: string,
+    email: string,
+    password: string
+  ) => Promise<string>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -89,14 +96,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (name: string, email: string, password: string) => {
+    async (
+      firstName: string,
+      lastName: string,
+      email: string,
+      password: string
+    ) => {
       // Task 05 (H-5): the server answers 201 { message } — no user,
       // no session. Return the message; do NOT setUser (the account is
       // unverified and login is blocked until the emailed link is
       // clicked).
       const data = await api<{ message: string }>("/api/v1/auth/register", {
         method: "POST",
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ firstName, lastName, email, password }),
       });
       return data.message;
     },

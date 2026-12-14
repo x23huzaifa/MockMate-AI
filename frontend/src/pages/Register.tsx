@@ -5,8 +5,8 @@
  * Auth logic is unchanged:
  * - client checks mirror the server rules (first + last name combined
  *   2–80 chars, valid email, password ≥ 8 chars, confirm password must
- *   match); server errors are shown verbatim. The backend still stores
- *   one `name`, so first and last name are joined before registering;
+ *   match); server errors are shown verbatim. First and last name are
+ *   sent separately and stored in their own database columns;
  * - Task 05 (H-5): registering does NOT sign the user in. The server
  *   answers 201 { message } — "Check your email to verify your account."
  *   with SMTP, or "Your account is ready — you can sign in now." without
@@ -88,8 +88,12 @@ export default function Register() {
     setError(null);
     setBusy(true);
     try {
-      const fullName = `${firstName.trim()} ${lastName.trim()}`;
-      const message = await register(fullName, email.trim(), password);
+      const message = await register(
+        firstName.trim(),
+        lastName.trim(),
+        email.trim(),
+        password
+      );
       setSuccess(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed.");

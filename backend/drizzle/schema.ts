@@ -27,6 +27,11 @@ import {
 export const users = mysqlTable("users", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
+  // Signup collects first/last name separately (migration 0019 backfills
+  // these from `name` for existing rows). `name` stays as the joined
+  // display name used across the app.
+  firstName: varchar("firstName", { length: 255 }).notNull().default(""),
+  lastName: varchar("lastName", { length: 255 }).notNull().default(""),
   email: varchar("email", { length: 255 }).notNull().unique(),
   passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
   role: varchar("role", { length: 32 }).notNull().default("user"),

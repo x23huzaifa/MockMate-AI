@@ -41,6 +41,8 @@ const router = Router();
 type PublicUser = {
   id: number;
   name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   role: string;
   /** Task 05 (H-5): derived from users.emailVerifiedAt — never a timestamp. */
@@ -51,6 +53,8 @@ export function toPublicUser(row: typeof users.$inferSelect): PublicUser {
   return {
     id: row.id,
     name: row.name,
+    firstName: row.firstName ?? "",
+    lastName: row.lastName ?? "",
     email: row.email,
     role: row.role,
     emailVerified: row.emailVerifiedAt !== null,
@@ -183,7 +187,18 @@ router.post(
       return;
     }
     registerLimiter.record(ip);
-    const name = (req.body.name as string).trim();
+    // Signup sends firstName + lastName (stored separately in the DB);
+    // legacy clients sending one `name` are split on the first space.
+    const rawFirst =
+      typeof req.body.firstName === "string" ? req.body.firstName.trim() : "";
+    const rawLast =
+      typeof req.body.lastName === "string" ? req.body.lastName.trim() : "";
+    const legacyName =
+      typeof req.body.name === "string" ? req.body.name.trim() : "";
+    const firstName = rawFirst || legacyName.split(/\s+/)[0] || "";
+    const lastName =
+      rawLast || legacyName.slice(firstName.length).trim();
+    const name = `${firstName} ${lastName}`.trim();
     const email = normalizeEmail(req.body.email as string);
     const password = req.body.password as string;
 
@@ -241,6 +256,8 @@ router.post(
     try {
       await db.insert(users).values({
         name,
+        firstName,
+        lastName,
         email,
         passwordHash,
         role,

@@ -62,13 +62,19 @@ export function validateRegisterInput(body: unknown): string | null {
   ) {
     return "Role cannot be set during registration.";
   }
-  const { name, email, password } = record;
-  return (
-    validateName(name) ??
-    validateEmail(email) ??
-    validatePassword(password) ??
-    null
-  );
+  const { name, firstName, lastName, email, password } = record;
+  // Signup now sends firstName + lastName; legacy clients sending one
+  // `name` still work. Either way the combined name must pass the
+  // same 2–80 character rule.
+  const nameError =
+    firstName !== undefined || lastName !== undefined
+      ? typeof firstName !== "string" || !firstName.trim()
+        ? "Please enter your first name."
+        : typeof lastName !== "string" || !lastName.trim()
+          ? "Please enter your last name."
+          : validateName(`${firstName.trim()} ${lastName.trim()}`)
+      : validateName(name);
+  return nameError ?? validateEmail(email) ?? validatePassword(password) ?? null;
 }
 
 export function validateLoginInput(body: unknown): string | null {
