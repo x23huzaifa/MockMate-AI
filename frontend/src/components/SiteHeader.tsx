@@ -18,17 +18,29 @@ export default function SiteHeader({
   children,
   onBrandClick,
   hideAccount = false,
+  landing = false,
 }: {
   children?: ReactNode;
   onBrandClick?: () => void;
   hideAccount?: boolean;
+  /** Landing page: anchor links to its sections + one bright Start. */
+  landing?: boolean;
 }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   return (
     <header className="li-top mm-header">
       <BrandLogo to="/" onClick={onBrandClick} />
-      {!user && (
+      {!user && landing && (
+        <nav className="mm-nav" aria-label="Landing sections">
+          <a href="#how">How it works</a>
+          <a href="#feedback">Feedback</a>
+          <a href="#included">What's included</a>
+          <a href="#roles">Roles</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+      )}
+      {!user && !landing && (
         <nav className="mm-nav" aria-label="Main">
           <NavLink to="/features">Features</NavLink>
           <NavLink to="/how-it-works">How it works</NavLink>
@@ -58,7 +70,7 @@ export default function SiteHeader({
                 Log in
               </Link>
               <Link to="/register" className="mm-pill-sm">
-                Get started
+                {landing ? "Start" : "Get started"}
               </Link>
             </>
           )}

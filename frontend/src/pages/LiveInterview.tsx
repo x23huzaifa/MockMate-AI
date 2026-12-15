@@ -93,13 +93,11 @@ import {
   ROLE_MAX_LENGTH,
   roleSuggestions,
   ENGLISH_KIND_TEXT,
-  INTERVIEW_MODES,
   MODE_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   addSpokenAnswer,
   chatFromTurns,
   parseCoachMode,
-  parseInterviewMode,
   parseSavedSession,
   replaceLastSara,
   showsTypeBox,
@@ -312,10 +310,10 @@ export default function LiveInterview() {
   const stepHandledRef = useRef(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("text");
-  // Fix 2026-11-29 (QA P1): he picks the mode before the interview starts.
-  const [interviewMode, setInterviewMode] = useState<InterviewMode>(() =>
-    parseInterviewMode(safeStorage(() => window.localStorage.getItem(MODE_STORAGE_KEY)))
-  );
+  // 2026-12-15: the "How do you want to talk?" picker was removed from
+  // the start screen, so every interview starts as voice + chat. The
+  // mic-blocked fallback below can still switch this session to text.
+  const [interviewMode, setInterviewMode] = useState<InterviewMode>("both");
   // Coach mode (default) or Real interview — chosen on the start screen,
   // saved with the session on the server.
   const [coachMode, setCoachMode] = useState<CoachMode>(() =>
@@ -1321,47 +1319,6 @@ export default function LiveInterview() {
                 </button>
               </div>
             )}
-            <span className="mm-pick-label">How do you want to talk?</span>
-            <div className="li-modes" role="radiogroup" aria-label="Interview mode">
-              {INTERVIEW_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={interviewMode === m.id}
-                  className="li-mode"
-                  title={m.hint}
-                  disabled={stage === "preparing"}
-                  onClick={() => pickMode(m.id)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <span className="mm-pick-label">Interview style</span>
-            <ModeCards value={coachMode} onChange={pickCoach} disabled={stage === "preparing"} />
-            {coachMode !== "friend" && (
-              <RolePicker
-                value={targetRole}
-                onChange={pickRole}
-                suggestions={roleSuggestions(null, cvSkills, 6)}
-                disabled={stage === "preparing"}
-              />
-            )}
-            {!online && <div className="li-error" role="alert">{OFFLINE_MESSAGE}</div>}
-            {micProblem && (
-              <div className="li-error mm-mic-problem" role="alert">
-                <strong>{micProblem.title}</strong>
-                <ol>
-                  {micProblem.steps.map((st) => (
-                    <li key={st}>{st}</li>
-                  ))}
-                </ol>
-                <button type="button" className="mm-btn mm-btn-ghost" onClick={switchToText}>
-                  Switch to Text only
-                </button>
-              </div>
-            )}
             {savedCv ? (
               <>
                 <button
@@ -1406,18 +1363,30 @@ export default function LiveInterview() {
                 {stage === "preparing" ? "Preparing…" : "Upload CV"}
               </button>
             )}
-            <div className="li-icons li-icons-start">
-              <button
-                type="button"
-                className="li-icon-btn"
-                aria-label="Open CV Builder"
-                data-tip="CV Builder"
-                disabled={busyCv || stage === "preparing"}
-                onClick={() => void openCvBuilder(savedCv?.id ?? null)}
-              >
-                <IconCv />
-              </button>
-            </div>
+            <span className="mm-pick-label">Interview style</span>
+            <ModeCards value={coachMode} onChange={pickCoach} disabled={stage === "preparing"} />
+            {coachMode !== "friend" && (
+              <RolePicker
+                value={targetRole}
+                onChange={pickRole}
+                suggestions={roleSuggestions(null, cvSkills, 6)}
+                disabled={stage === "preparing"}
+              />
+            )}
+            {!online && <div className="li-error" role="alert">{OFFLINE_MESSAGE}</div>}
+            {micProblem && (
+              <div className="li-error mm-mic-problem" role="alert">
+                <strong>{micProblem.title}</strong>
+                <ol>
+                  {micProblem.steps.map((st) => (
+                    <li key={st}>{st}</li>
+                  ))}
+                </ol>
+                <button type="button" className="mm-btn mm-btn-ghost" onClick={switchToText}>
+                  Switch to Text only
+                </button>
+              </div>
+            )}
             <div className="li-note" aria-live="polite">{note ?? ""}</div>
             {error && <div className="li-error" role="alert">{error}</div>}
             {stage === "upload" && <PracticeStreak />}

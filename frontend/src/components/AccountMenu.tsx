@@ -1,5 +1,6 @@
 /**
- * Icon-only account menu (2026-11-21 strip-down).
+ * Account menu (2026-11-21 strip-down; name + small email added
+ * inside the menu 2026-12-15).
  *
  * The user asked for every extra removed after login. A round person
  * icon opens a small menu: Settings (/settings — change password,
@@ -81,7 +82,7 @@ export default function AccountMenu({
             position: "absolute",
             right: 0,
             top: "calc(100% + 8px)",
-            minWidth: 140,
+            minWidth: 200, maxWidth: 260,
             padding: 6,
             borderRadius: 12,
             background: "var(--li-surface, #ffffff)",
@@ -91,6 +92,10 @@ export default function AccountMenu({
             zIndex: 50,
           }}
         >
+          <div style={{ padding: "8px 12px 10px", borderBottom: "1px solid var(--li-line, rgba(13,13,14,0.12))", marginBottom: 6 }}>
+            <div style={{ fontWeight: 650, fontSize: 14.5, lineHeight: 1.3, overflowWrap: "anywhere" }}>{user.name}</div>
+            <div style={{ fontSize: 12, lineHeight: 1.35, color: "var(--li-muted, #6b7280)", overflowWrap: "anywhere" }}>{user.email}</div>
+          </div>
           <button
             type="button"
             role="menuitem"
