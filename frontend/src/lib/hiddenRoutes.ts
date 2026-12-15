@@ -1,16 +1,16 @@
 /**
  * Routes removed by the 2026-11-21 strip-down. The user asked for every
  * extra removed: after login the app is only Upload CV / Start
- * interview → live interview → Jobs / Skill gap / CV Builder. These old
+ * interview → live interview → Jobs / Skill gap / CV Builder. /profile
+ * came back as the profile dashboard on 2026-12-15 (login lands there;
+ * /dashboard redirects to it in App.tsx). These other old
  * paths only redirect now, so old bookmarks keep working. Their page
  * files were deleted in the clean release (2026-11-22); the backend
  * APIs are kept.
  */
 /** Old app pages — redirect to the live interview. */
 export const HIDDEN_APP_PATHS = [
-  "/dashboard",
   "/chat",
-  "/profile",
   "/cvs",
   "/jobs",
   "/interview/*",

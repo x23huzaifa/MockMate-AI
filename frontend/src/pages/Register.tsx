@@ -69,7 +69,7 @@ export default function Register() {
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to="/live-interview" replace />;
+  if (user) return <Navigate to="/profile" replace />;
 
   /** Create the account and show the server's message (no auto sign-in). */
   async function onSubmit(e: FormEvent) {

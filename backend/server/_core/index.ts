@@ -40,6 +40,7 @@ import notificationsRoutes from "../routes/notifications.js";
 import contactRoutes from "../routes/contact.js";
 import liveInterviewRoutes from "../routes/liveInterview.js";
 import practiceStreakRoutes from "../routes/practiceStreak.js";
+import profileRoutes from "../routes/profile.js";
 import answerAudioRoutes from "../routes/answerAudio.js";
 import { attachLiveVoice } from "../routes/liveVoice.js";
 import { sql } from "drizzle-orm";
@@ -100,6 +101,10 @@ app.use("/api/v1/live-interview", liveInterviewRoutes);
 // Daily practice streak + recorded voice answers (2026-11-29).
 app.use("/api/v1/practice-streak", practiceStreakRoutes);
 app.use("/api/v1/answer-audio", answerAudioRoutes);
+// Profile dashboard (2026-12-15): /profile page data + saved practice jobs.
+app.use("/api/v1/profile", profileRoutes);
+app.use("/api/v1/job-profiles", jobProfilesRoutes);
+app.use("/api/v1/notifications", notificationsRoutes);
 
 // Guide D-3 (2026-11-27): the old pages were removed from the UI on
 // 2026-11-21, and a grep of client/src proves nothing calls these APIs any
@@ -108,11 +113,9 @@ app.use("/api/v1/answer-audio", answerAudioRoutes);
 // in .env to mount them again.
 if ((process.env.LEGACY_API ?? "").trim().toLowerCase() === "on") {
   app.use("/api/v1/chat", chatRoutes);
-  app.use("/api/v1/job-profiles", jobProfilesRoutes);
   app.use("/api/v1/interviews", interviewsRoutes);
   app.use("/api/v1/settings", settingsRoutes);
   app.use("/api/v1/progress", progressRoutes);
-  app.use("/api/v1/notifications", notificationsRoutes);
   app.use("/api/v1/skill-gap", skillGapRoutes);
   app.use("/api/v1/skills-agent", skillsAgentRoutes);
   app.use("/api/v1/resume-tailoring", resumeTailoringRoutes);

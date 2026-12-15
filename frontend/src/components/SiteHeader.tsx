@@ -11,7 +11,7 @@ import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../pages/theme";
 import AccountMenu from "./AccountMenu";
-import BrandLogo from "./BrandLogo";
+import BrandLogo, { BrandMark, Wordmark } from "./BrandLogo";
 import ThemeIconButton from "./ThemeIconButton";
 
 export default function SiteHeader({
@@ -23,14 +23,21 @@ export default function SiteHeader({
   children?: ReactNode;
   onBrandClick?: () => void;
   hideAccount?: boolean;
-  /** Landing page: anchor links to its sections + one bright Start. */
+  /** Landing page: anchor links to its sections + one bright Get started. */
   landing?: boolean;
 }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   return (
     <header className="li-top mm-header">
-      <BrandLogo to="/" onClick={onBrandClick} />
+      {hideAccount ? (
+        <span className="mm-brand" aria-label="MockMate AI">
+          <BrandMark />
+          <Wordmark />
+        </span>
+      ) : (
+        <BrandLogo to={user ? "/profile" : "/"} onClick={onBrandClick} />
+      )}
       {!user && landing && (
         <nav className="mm-nav" aria-label="Landing sections">
           <a href="#how">How it works</a>
@@ -48,8 +55,9 @@ export default function SiteHeader({
           <NavLink to="/help">Help</NavLink>
         </nav>
       )}
-      {user && (
+      {user && !hideAccount && (
         <nav className="mm-app-nav" aria-label="App">
+          <Link to="/profile" className="mm-pill-sm">Profile</Link>
           <Link to="/live-interview" className="mm-pill-sm">Live Interview</Link>
           <Link to="/cv-builder" className="mm-pill-sm">CV Builder</Link>
         </nav>
@@ -70,7 +78,7 @@ export default function SiteHeader({
                 Log in
               </Link>
               <Link to="/register" className="mm-pill-sm">
-                {landing ? "Start" : "Get started"}
+                Get started
               </Link>
             </>
           )}

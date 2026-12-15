@@ -56,10 +56,15 @@ export function liveStatus() {
 }
 
 /** Start a session with the chosen mode and (optional) job role. */
-export function startSession(cvId: number, coachMode: CoachMode = "coach", targetRole = "") {
+export function startSession(
+  cvId: number,
+  coachMode: CoachMode = "coach",
+  targetRole = "",
+  inputMode: "voice" | "text" | "both" = "both"
+) {
   return api<{ sessionId: number; candidateName: string; coachMode: CoachMode; targetRole: string }>(
     "/api/v1/live-interview/sessions",
-    { method: "POST", body: JSON.stringify({ cvId, coachMode, targetRole }) }
+    { method: "POST", body: JSON.stringify({ cvId, coachMode, targetRole, inputMode }) }
   );
 }
 
@@ -258,8 +263,11 @@ export async function importToCvBuilder(cvId: number): Promise<number> {
   return data.document.id;
 }
 
-/** The newest CV of this account that parsed OK, or null (fix 2026-11-21). */
+/** Default CV if chosen + ready, else newest ready CV, or null. */
 export async function latestReadyCv(): Promise<CvListItem | null> {
-  const data = await api<{ cvs: CvListItem[] }>("/api/v1/cvs");
-  return pickLatestReadyCv(Array.isArray(data.cvs) ? data.cvs : []);
+  const data = await api<{ cvs: CvListItem[]; defaultCvId?: number | null }>("/api/v1/cvs");
+  return pickLatestReadyCv(
+    Array.isArray(data.cvs) ? data.cvs : [],
+    typeof data.defaultCvId === "number" ? data.defaultCvId : null
+  );
 }

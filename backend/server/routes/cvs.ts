@@ -1,5 +1,5 @@
 /**
- * CV API — POST / | GET / | GET /:id | PATCH /:id | DELETE /:id
+ * CV API — POST / | GET / | GET /:id | GET /:id/download | PATCH /:id | DELETE /:id
  * (mounted at /api/v1/cvs, all endpoints require authentication).
  *
  * Upload flow: multipart "cv" field → multer (memory, 5 MB cap) → magic-byte
@@ -21,7 +21,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import multer from "multer";
 import { db } from "../../drizzle/db.js";
-import { cvs } from "../../drizzle/schema.js";
+import { cvs, userProfiles } from "../../drizzle/schema.js";
 import type { Cv, CvFields, CvParsedPayload } from "../../drizzle/schema.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
@@ -385,7 +385,22 @@ router.get(
       .from(cvs)
       .where(eq(cvs.userId, userId))
       .orderBy(desc(cvs.createdAt));
-    res.status(200).json({ cvs: rows.map(toPublicCv) });
+    // Profile dashboard default CV: only honoured while that CV is ready.
+    let defaultCvId: number | null = null;
+    try {
+      const profileRows = await db
+        .select({ defaultCvId: userProfiles.defaultCvId })
+        .from(userProfiles)
+        .where(eq(userProfiles.userId, userId))
+        .limit(1);
+      const wanted = profileRows[0]?.defaultCvId ?? null;
+      if (wanted !== null && rows.some((r) => r.id === wanted && r.status === "ready")) {
+        defaultCvId = wanted;
+      }
+    } catch {
+      defaultCvId = null; // pre-migration DB: list still works, no default
+    }
+    res.status(200).json({ cvs: rows.map(toPublicCv), defaultCvId });
   })
 );
 
@@ -411,6 +426,38 @@ router.get(
       return;
     }
     res.status(200).json({ cv: toPublicCv(row) });
+  })
+);
+
+// ---------------------------------------------------------------------------
+// GET /:id/download — download my uploaded CV file (owner only, 2026-12-15
+// profile dashboard). The stored path itself is never exposed; Express
+// streams the private file with the original filename.
+// ---------------------------------------------------------------------------
+
+router.get(
+  "/:id/download",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = userIdOf(req);
+    const id = parseIdParam(req.params.id);
+    if (userId === null || id === null) {
+      res.status(userId === null ? 401 : 404).json({
+        error: userId === null ? "Unauthorized" : "CV not found.",
+      });
+      return;
+    }
+    const row = await findCv(id);
+    if (!ownsCv(row, userId)) {
+      res.status(404).json({ error: "CV not found." });
+      return;
+    }
+    const filename = row.originalFilename.replace(/[\r\n"]/g, "_") || "cv";
+    res.download(absoluteStoredPath(row.storedPath), filename, (err) => {
+      if (err && !res.headersSent) {
+        res.status(404).json({ error: "CV file not found." });
+      }
+    });
   })
 );
 

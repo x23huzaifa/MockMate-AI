@@ -463,11 +463,15 @@ router.post(
     }
     const name = candidateFirstName(cvFieldsOf(cv));
     // Coach mode / real interview from the start screen (default coach).
-    const body = req.body as { coachMode?: unknown; targetRole?: unknown };
+    const body = req.body as { coachMode?: unknown; targetRole?: unknown; inputMode?: unknown };
     const coachMode = parseCoachMode(body.coachMode);
     // Job role he picked (optional) — kept in the title, like the mode.
     const targetRole = cleanTargetRole(body.targetRole);
-    const sessionId = await store.createSession(userId, sessionTitle(name, coachMode, targetRole));
+    const inputMode =
+      body.inputMode === "voice" || body.inputMode === "text" || body.inputMode === "both"
+        ? body.inputMode
+        : null;
+    const sessionId = await store.createSession(userId, sessionTitle(name, coachMode, targetRole), inputMode);
     res.status(201).json({ sessionId, candidateName: name, coachMode, targetRole });
   })
 );

@@ -3,8 +3,9 @@
  * inside the menu 2026-12-15).
  *
  * The user asked for every extra removed after login. A round person
- * icon opens a small menu: Settings (/settings — change password,
- * delete account) and Log out. The button shows the user's first name
+ * icon opens a small menu: Profile (/profile dashboard), Settings
+ * (/profile?tab=settings — profile details, password, delete account)
+ * and Log out. The button shows the user's first name
  * next to the icon. After logging out the user lands on the landing
  * page (/). Closes on outside click and Escape.
  */
@@ -101,7 +102,18 @@ export default function AccountMenu({
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              navigate("/settings");
+              navigate("/profile");
+            }}
+            style={itemStyle}
+          >
+            Profile
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              navigate("/profile?tab=settings");
             }}
             style={itemStyle}
           >

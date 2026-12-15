@@ -3,7 +3,7 @@ import { HIDDEN_APP_PATHS, HIDDEN_PUBLIC_PATHS, hiddenRouteTarget } from "./hidd
 
 describe("2026-11-21 strip-down: hidden routes", () => {
   it("old app pages go to the live interview", () => {
-    for (const p of ["/dashboard", "/chat", "/jobs", "/progress", "/history", "/settings/languages", "/settings/communication", "/interview/start", "/interview/12/report", "/cvs", "/profile"]) {
+    for (const p of ["/chat", "/jobs", "/progress", "/history", "/settings/languages", "/settings/communication", "/interview/start", "/interview/12/report", "/cvs"]) {
       expect(hiddenRouteTarget(p)).toBe("/live-interview");
     }
   });
@@ -12,7 +12,7 @@ describe("2026-11-21 strip-down: hidden routes", () => {
     expect(HIDDEN_PUBLIC_PATHS).toEqual(["/logo-concepts"]);
   });
   it("the kept pages are NOT hidden", () => {
-    for (const p of ["/", "/login", "/register", "/live-interview", "/cv-builder", "/admin", "/privacy", "/terms", "/forgot-password", "/features", "/how-it-works", "/about", "/contact"]) {
+    for (const p of ["/", "/login", "/register", "/profile", "/dashboard", "/live-interview", "/cv-builder", "/admin", "/privacy", "/terms", "/forgot-password", "/features", "/how-it-works", "/about", "/contact"]) {
       expect(hiddenRouteTarget(p)).toBeNull();
     }
   });

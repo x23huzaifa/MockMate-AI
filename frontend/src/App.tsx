@@ -12,7 +12,9 @@
  * thin footer). The dev-only /logo-concepts page redirects home.
  *
  * Visible routes:
- * /                    → public landing page (signed in → /live-interview)
+ * /                    → public landing page (signed in → /profile)
+ * /profile             → protected profile dashboard (login lands here)
+ * /dashboard           → redirect to /profile
  * /login, /register    → auth
  * /verify-email, /reset-password, /forgot-password → auth email flows
  * /features, /how-it-works, /about, /contact, /privacy, /terms → info pages
@@ -21,7 +23,7 @@
  * /admin               → admin-only panel (kept, unlinked)
  * *                    → NotFound page
  *
- * Hidden (redirect): /dashboard /chat /profile /cvs /jobs /interview/*
+ * Hidden (redirect): /chat /cvs /jobs /interview/*
  * /settings/* /progress /history /skill-gap /skills-agent
  * /resume-tailoring /english-practice → /live-interview;
  * /logo-concepts → /
@@ -54,6 +56,7 @@ const CvBuilder = lazy(() => import("./pages/CvBuilder"));
 const LiveInterview = lazy(() => import("./pages/LiveInterview"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Profile = lazy(() => import("./pages/Profile"));
 const Help = lazy(() => import("./pages/Help"));
 const NotAuthorized = lazy(() => import("./pages/Admin").then((m) => ({ default: m.NotAuthorized })));
 
@@ -157,6 +160,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
         {HIDDEN_APP_PATHS.map((p) => (
           <Route key={p} path={p} element={<Navigate to="/live-interview" replace />} />
         ))}
@@ -170,6 +174,7 @@ export default function App() {
             </ProtectedRoute>
           }
         >
+          <Route path="/profile" element={<Profile />} />
           <Route path="/cv-builder" element={<CvBuilder />} />
           <Route path="/settings" element={<Settings />} />
           <Route

@@ -183,11 +183,19 @@ export interface CvListItem {
 }
 
 /**
- * The CV the interview should reuse: the newest one that parsed
- * successfully. Returns null when he has none yet (then the page asks
- * for an upload). Failed / still-processing CVs are never picked.
+ * The CV the interview should reuse: his chosen default CV when it is
+ * ready, otherwise the newest one that parsed successfully. Returns null
+ * when he has none yet (then the page asks for an upload). Failed /
+ * still-processing CVs are never picked.
  */
-export function pickLatestReadyCv(list: readonly CvListItem[]): CvListItem | null {
+export function pickLatestReadyCv(
+  list: readonly CvListItem[],
+  defaultCvId?: number | null
+): CvListItem | null {
+  if (defaultCvId !== null && defaultCvId !== undefined) {
+    const chosen = list.find((cv) => cv.id === defaultCvId && cv.status === "ready");
+    if (chosen) return chosen;
+  }
   let best: CvListItem | null = null;
   let bestTime = -Infinity;
   for (const cv of list) {

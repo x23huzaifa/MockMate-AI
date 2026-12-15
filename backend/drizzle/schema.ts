@@ -59,6 +59,37 @@ export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 
 /**
+ * Profile dashboard details (migration 0020). One row per user; an absent
+ * row means the user has not filled these optional fields yet. The account
+ * identity itself (name/email) stays on `users`. `defaultCvId` points at
+ * one of the user's uploaded CVs and is ownership-checked by the profile
+ * API before it is saved (no FK: deleting that CV simply leaves a stale id
+ * the API reports as no default).
+ */
+export const userProfiles = mysqlTable("user_profiles", {
+  userId: bigint("userId", { mode: "number" })
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  phone: varchar("phone", { length: 64 }),
+  city: varchar("city", { length: 120 }),
+  education: varchar("education", { length: 255 }),
+  experienceLevel: varchar("experienceLevel", { length: 64 }),
+  targetRole: varchar("targetRole", { length: 255 }),
+  skills: json("skills").$type<string[] | null>(),
+  linkedinUrl: varchar("linkedinUrl", { length: 512 }),
+  githubUrl: varchar("githubUrl", { length: 512 }),
+  portfolioUrl: varchar("portfolioUrl", { length: 512 }),
+  notificationsEnabled: boolean("notificationsEnabled")
+    .notNull()
+    .default(true),
+  defaultCvId: bigint("defaultCvId", { mode: "number" }),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type UserProfile = typeof userProfiles.$inferSelect;
+export type NewUserProfile = typeof userProfiles.$inferInsert;
+
+/**
  * Task 05 (H-5): single-use email tokens for password reset AND email
  * verification (distinguished by `purpose`). Only the SHA-256 hash of
  * the token is stored — see server/lib/email.ts (generateEmailToken).
@@ -541,6 +572,8 @@ export const chatConversations = mysqlTable("chat_conversations", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   title: varchar("title", { length: 200 }).notNull().default("New chat"),
+  /** Live-interview input mode: "voice" | "text" | "both" (migration 0020). NULL on older rows. */
+  inputMode: varchar("inputMode", { length: 16 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },

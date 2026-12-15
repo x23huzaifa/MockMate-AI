@@ -47,6 +47,8 @@ type PublicUser = {
   role: string;
   /** Task 05 (H-5): derived from users.emailVerifiedAt — never a timestamp. */
   emailVerified: boolean;
+  /** Account creation date (ISO) — shown as "Member since" on /profile. */
+  createdAt: string;
 };
 
 export function toPublicUser(row: typeof users.$inferSelect): PublicUser {
@@ -58,6 +60,7 @@ export function toPublicUser(row: typeof users.$inferSelect): PublicUser {
     email: row.email,
     role: row.role,
     emailVerified: row.emailVerifiedAt !== null,
+    createdAt: (row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt)).toISOString(),
   };
 }
 

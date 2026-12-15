@@ -150,6 +150,7 @@ Gemini key the app still works in "Template mode" (simple built-in replies).
 - `Login.tsx` — Sign-in page (2026-11-21 redesign: centred card, MockMate logo, show/hide password, inline field errors, spinner on the button).
 - `NotFound.tsx` — 404 page (Task 05, L-8).
 - `Privacy.tsx` — Public privacy policy (/privacy).
+- `Profile.tsx` — Profile dashboard (/profile, protected) — login lands here; overview, interviews, CVs, saved jobs and profile settings from real account data.
 - `Register.tsx` — Registration page (2026-11-21 redesign: same centred card as Login, show/hide password, inline field errors, spinner on the button).
 - `ResetPassword.tsx` — Password reset page (Task 05, H-5).
 - `Settings.tsx` — Settings page (/settings) for a logged-in user.
@@ -250,7 +251,7 @@ Gemini key the app still works in "Template mode" (simple built-in replies).
 - `chat.ts` — AI career chat API (mounted at /api/v1/chat, all endpoints require auth).
 - `contact.ts` — Public contact API (mounted at /api/v1/contact).
 - `cvBuilder.ts` — AI CV Builder API (mounted at /api/v1/cv-builder, all endpoints require auth).
-- `cvs.ts` — CV API — POST / | GET / | GET /:id | PATCH /:id | DELETE /:id (mounted at /api/v1/cvs, all endpoints require authentication).
+- `cvs.ts` — CV API — POST / | GET / | GET /:id | GET /:id/download | PATCH /:id | DELETE /:id (mounted at /api/v1/cvs, all endpoints require authentication).
 - `englishPractice.ts` — English communication practice API (mounted at /api/v1/english-practice, all endpoints require auth).
 - `fakeDbHelper.ts` — In-memory fake for backend/drizzle/db.js, shared by the auth route tests.
 - `interviews.ts` — Interview API (mounted at /api/v1/interviews, all endpoints require auth).
@@ -260,6 +261,7 @@ Gemini key the app still works in "Template mode" (simple built-in replies).
 - `notifications.ts` — Notifications API (mounted at /api/v1/notifications, all endpoints require auth — Task 05, H-10).
 - `password.ts` — Password + profile API — POST /api/v1/auth/forgot-password | /reset-password | /change-password, PATCH /api/v1/auth/profile, DELETE /api/v1/auth/account (Task 0…
 - `practiceStreak.ts` — Practice streak API (mount at /api/v1/practice-streak, auth required).
+- `profile.ts` — Profile dashboard API (mounted at /api/v1/profile, auth required): real interviews/CVs/jobs/stats aggregation, profile details and default CV.
 - `progress.ts` — Progress API (mounted at /api/v1/progress, all endpoints require auth).
 - `resumeTailoring.ts` — Resume tailoring API (mounted at /api/v1/resume-tailoring, all endpoints require auth).
 - `settings.ts` — User settings API (mounted at /api/v1/settings, all endpoints require auth).

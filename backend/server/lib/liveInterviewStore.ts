@@ -25,10 +25,14 @@ export async function findCv(id: number): Promise<Cv | null> {
   return rows[0] ?? null;
 }
 
-export async function createSession(userId: number, title: string): Promise<number> {
+export async function createSession(
+  userId: number,
+  title: string,
+  inputMode: "voice" | "text" | "both" | null = null
+): Promise<number> {
   const [row] = await db
     .insert(chatConversations)
-    .values({ userId, title: title.slice(0, 200) })
+    .values({ userId, title: title.slice(0, 200), inputMode })
     .$returningId();
   return row.id;
 }

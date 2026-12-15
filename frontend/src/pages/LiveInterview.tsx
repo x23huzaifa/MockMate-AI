@@ -322,7 +322,9 @@ export default function LiveInterview() {
   // Job role he is practising for (optional), saved with the session.
   // Always starts blank: he types his own role (suggestions below the
   // field are never pre-selected).
-  const [targetRole, setTargetRole] = useState<string>("");
+  const [targetRole, setTargetRole] = useState<string>(() =>
+    (params.get("role") ?? "").slice(0, 80)
+  );
   /** Skills from his CV: role suggestions + the "Your CV skills" card. */
   const [cvSkills, setCvSkills] = useState<string[]>([]);
   /** Every saved result (for the progress chart + "better than last time"). */
@@ -446,6 +448,18 @@ export default function LiveInterview() {
       setError(e instanceof Error ? e.message : "Could not open that interview.");
     }
   }
+
+  // Profile dashboard "View Report" links here with ?result=<id>:
+  // open that saved report once, then drop the param.
+  const resultHandledRef = useRef(false);
+  useEffect(() => {
+    const id = Number(params.get("result"));
+    if (!Number.isInteger(id) || id <= 0 || resultHandledRef.current) return;
+    resultHandledRef.current = true;
+    setParams({}, { replace: true });
+    void openPast(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   // His CV skills: role suggestions + the "Your CV skills" card.
   useEffect(() => {
@@ -971,7 +985,7 @@ export default function LiveInterview() {
     }
     setMicProblem(null);
     setNote("Your interviewer is reading your CV…");
-    const s = await startSession(cvId, coachMode, targetRole.trim());
+    const s = await startSession(cvId, coachMode, targetRole.trim(), mode);
     // Text only never opens the voice call.
     const live = usesVoice(mode) && (await liveStatus().then((st) => st.live, () => false));
     prepareCall(s.sessionId, cvId, mode);

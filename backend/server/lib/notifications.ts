@@ -24,7 +24,7 @@
 import { eq } from "drizzle-orm";
 import { db as defaultDb } from "../../drizzle/db.js";
 import type { Db } from "../../drizzle/db.js";
-import { notifications, users } from "../../drizzle/schema.js";
+import { notifications, userProfiles, users } from "../../drizzle/schema.js";
 import { isEmailConfigured, sendMail } from "./email.js";
 
 export interface CreateNotificationInput {
@@ -44,6 +44,18 @@ export async function createNotification(
   db: Db = defaultDb,
   input: CreateNotificationInput
 ): Promise<number> {
+  // Profile setting (2026-12-15): notifications off means no row, no email.
+  // Returns 0 in that case; call sites already ignore the id on failure.
+  try {
+    const prefs = await db
+      .select({ notificationsEnabled: userProfiles.notificationsEnabled })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, input.userId))
+      .limit(1);
+    if (prefs[0] && prefs[0].notificationsEnabled === false) return 0;
+  } catch {
+    // Preference lookup must never block the notification itself.
+  }
   const [{ id }] = await db
     .insert(notifications)
     .values({

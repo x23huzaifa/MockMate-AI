@@ -39,6 +39,7 @@ export interface AuthUser {
   lastName?: string;
   email: string;
   role: string;
+  createdAt?: string;
 }
 
 interface AuthContextValue {

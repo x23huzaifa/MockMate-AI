@@ -122,6 +122,20 @@ describe("returning user CV reuse", () => {
     expect(pickLatestReadyCv([])).toBeNull();
     expect(pickLatestReadyCv([{ id: 1, status: "failed", originalFilename: "x.pdf", createdAt: null }])).toBeNull();
   });
+  it("prefers the chosen default CV while it is ready", () => {
+    const list = [
+      { id: 2, status: "ready", originalFilename: "new.pdf", createdAt: "2026-11-21T17:00:00Z" },
+      { id: 1, status: "ready", originalFilename: "default.pdf", createdAt: "2026-11-20T10:00:00Z" },
+    ];
+    expect(pickLatestReadyCv(list, 1)?.originalFilename).toBe("default.pdf");
+    expect(pickLatestReadyCv(list, 99)?.originalFilename).toBe("new.pdf");
+    expect(
+      pickLatestReadyCv(
+        [{ id: 1, status: "failed", originalFilename: "bad.pdf", createdAt: null }, ...list],
+        1
+      )?.originalFilename
+    ).toBe("new.pdf");
+  });
   it("falls back to id order when dates are missing", () => {
     const list = [
       { id: 5, status: "ready", originalFilename: "a.pdf", createdAt: null },
