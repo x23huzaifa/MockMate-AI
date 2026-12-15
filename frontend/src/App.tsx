@@ -164,9 +164,8 @@ export default function App() {
         {HIDDEN_APP_PATHS.map((p) => (
           <Route key={p} path={p} element={<Navigate to="/live-interview" replace />} />
         ))}
-        {/* Slim shell (back arrow + theme icon + account menu) for the
-            only pages left besides the interview: CV Builder and the
-            unlinked admin panel. */}
+        {/* Slim shell (shared header + footer) for the pages besides
+            the interview: Profile, CV Builder, Settings, admin. */}
         <Route
           element={
             <ProtectedRoute>

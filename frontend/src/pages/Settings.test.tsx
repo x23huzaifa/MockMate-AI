@@ -55,11 +55,11 @@ describe("Settings page", () => {
   it("renders the change-password and delete-account sections", () => {
     const html = renderToStaticMarkup(
       <ThemeProvider>
-        <AuthProvider>
-          <MemoryRouter initialEntries={["/settings"]}>
+        <MemoryRouter initialEntries={["/settings"]}>
+          <AuthProvider>
             <Settings />
-          </MemoryRouter>
-        </AuthProvider>
+          </AuthProvider>
+        </MemoryRouter>
       </ThemeProvider>
     );
     expect(html).toContain("Change password");

@@ -6,7 +6,6 @@
  */
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import ConfirmModal from "../components/ConfirmModal";
@@ -43,7 +42,6 @@ function errorText(err: unknown, fallback: string): string {
 
 export default function Settings() {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
 
   // Change password form.
   const [current, setCurrent] = useState("");
@@ -104,9 +102,9 @@ export default function Settings() {
         method: "DELETE",
         body: JSON.stringify({ password: delPassword }),
       });
-      // The server already cleared the cookie; this clears the app state.
+      // The server already cleared the cookie; logout() clears the app
+      // state and lands on "/" (see lib/auth.tsx).
       await logout().catch(() => undefined);
-      navigate("/", { replace: true });
     } catch (err) {
       setDelError(errorText(err, "Could not delete the account."));
       setDelBusy(false);

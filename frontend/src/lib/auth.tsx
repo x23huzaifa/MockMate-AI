@@ -23,6 +23,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, onUnauthorized } from "./api";
 
 /**
@@ -65,6 +66,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -120,9 +122,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api<{ ok: true }>("/api/v1/auth/logout", { method: "POST" });
     } finally {
+      // Clear the user AND go to the landing page in the same tick.
+      // Clearing first on a protected page lets ProtectedRoute render
+      // <Navigate to="/login">, whose effect then wins over a later
+      // navigate("/") from the caller — the user ended up on /login.
+      // Navigating first is also wrong: Landing bounces a signed-in
+      // user to /profile. Same-tick is the only race-free order.
       setUser(null);
+      navigate("/", { replace: true });
     }
-  }, []);
+  }, [navigate]);
 
   const value = useMemo(
     () => ({ user, loading, login, register, logout, refresh }),

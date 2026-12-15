@@ -295,6 +295,17 @@ button:focus-visible,
   }
 }
 
+/* Wide account button in the header: same pill size as "Get started"
+   (.mm-pill-sm), first name inside, click opens the dropdown below. */
+.mm-account-btn {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  gap: 8px;
+  justify-content: center;
+  min-width: 118px;
+}
+
 /* First name next to the account icon in the header. */
 .mm-account-name {
   font-size: 14px;

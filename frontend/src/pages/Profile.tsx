@@ -297,8 +297,8 @@ export default function Profile() {
                   theme={theme}
                   setTheme={setTheme}
                   onLogout={async () => {
+                    // logout() itself lands on "/" (see lib/auth.tsx).
                     await logout();
-                    navigate("/", { replace: true });
                   }}
                 />
               )}

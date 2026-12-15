@@ -2,12 +2,13 @@
  * Account menu (2026-11-21 strip-down; name + small email added
  * inside the menu 2026-12-15).
  *
- * The user asked for every extra removed after login. A round person
- * icon opens a small menu: Profile (/profile dashboard), Settings
- * (/profile?tab=settings — profile details, password, delete account)
- * and Log out. The button shows the user's first name
- * next to the icon. After logging out the user lands on the landing
- * page (/). Closes on outside click and Escape.
+ * The user asked for every extra removed after login. A wide pill
+ * button (same size as "Get started") with a person icon and the
+ * user's first name opens a dropdown drawer below it: Profile
+ * (/profile dashboard), Settings (/profile?tab=settings — profile
+ * details, password, delete account) and Log out. After logging out
+ * the user lands on the landing page (/), never the login page.
+ * Closes on outside click and Escape.
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
@@ -74,7 +75,10 @@ export default function AccountMenu({
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
         </svg>
-        {firstName && <span className="mm-account-name">{firstName}</span>}
+        <span className="mm-account-name">{firstName || user.name || "Account"}</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </button>
       {open && (
         <div
@@ -124,9 +128,8 @@ export default function AccountMenu({
             role="menuitem"
             onClick={async () => {
               setOpen(false);
+              // logout() itself lands on "/" (see lib/auth.tsx).
               await logout();
-              // Back to the landing page after logging out.
-              navigate("/", { replace: true });
             }}
             style={itemStyle}
           >

@@ -1,8 +1,9 @@
 /**
  * The one header used on every page (2026-11-21 redesign).
  *
- * Signed out: the public links and auth actions. Signed in: interview and
- * CV Builder links with the icon-only account menu. Always: the home logo
+ * Signed out: the public links and auth actions. Signed in: Live
+ * Interview and CV Builder links with a wide account button (first name,
+ * Get-started size) that opens the account dropdown. Always: the home logo
  * and light/dark icon. Sticky glass bar (brand.css .mm-header).
  * `children` lets the live interview add its call chips (timer etc.).
  */
@@ -57,7 +58,6 @@ export default function SiteHeader({
       )}
       {user && !hideAccount && (
         <nav className="mm-app-nav" aria-label="App">
-          <Link to="/profile" className="mm-pill-sm">Profile</Link>
           <Link to="/live-interview" className="mm-pill-sm">Live Interview</Link>
           <Link to="/cv-builder" className="mm-pill-sm">CV Builder</Link>
         </nav>
@@ -71,7 +71,7 @@ export default function SiteHeader({
         )}
         <ThemeIconButton theme={theme} onToggle={toggleTheme} />
         {user
-          ? !hideAccount && <AccountMenu className="li-chip li-chip-icon" />
+          ? !hideAccount && <AccountMenu className="mm-pill-sm mm-account-btn" />
           : (
             <>
               <Link to="/login" className="li-chip mm-link-chip">
