@@ -47,10 +47,8 @@ const STEPS: Array<{ no: string; step: StartStep; title: string; text: string; s
 ];
 
 const TRUST_POINTS = [
-  "Questions from your own CV",
-  "English, Urdu and Roman Urdu",
+  "Any role, any language",
   "Feedback on every answer",
-  "Free account — no card needed",
 ];
 
 const AUDIENCES = [
@@ -134,8 +132,6 @@ const FAQS = [
   { q: "What are the interview modes?", a: "Coach mode (easy words, with hints), Real interview + English check (no hints), Learn to speak (step by step) and Friend chat / English practice (relaxed, no scores)." },
   { q: "How long does one interview take?", a: "About 15 minutes for a full practice run, including your feedback at the end." },
   { q: "What feedback do I get?", a: "Scores, feedback on each answer, an English check in real-interview mode, jobs that fit your CV and the skills to learn next." },
-  { q: "Is my CV kept private?", a: "Your CV stays in your account and is used to prepare your interview questions. See the Privacy page in the footer for details." },
-  { q: "Does it cost anything?", a: "You can create a free account and start practising — no card needed." },
 ];
 
 function Stars({ n }: { n: number }) {
@@ -178,9 +174,7 @@ export default function Landing() {
           </div>
           <ul className="mm-lp-trust">
             {TRUST_POINTS.map((t) => (
-              <li key={t}>
-                <span aria-hidden="true">✓</span> {t}
-              </li>
+              <li key={t}>{t}</li>
             ))}
           </ul>
         </div>
