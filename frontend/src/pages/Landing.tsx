@@ -170,7 +170,7 @@ export default function Landing() {
                   <path d="m13 6 6 6-6 6" />
                 </svg>
               </span>
-              Start
+              Get Started
             </Link>
             <a href="#how" className="mm-pill-outline mm-cv-builder-btn">
               See how it works
