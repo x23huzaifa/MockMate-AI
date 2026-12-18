@@ -1,6 +1,7 @@
 /**
- * Sign-in page (2026-11-21 redesign: centred card, MockMate logo,
- * show/hide password, inline field errors, spinner on the button).
+ * Sign-in page (2026-12-18: split-screen card — form left, MockMate
+ * poster right, shared with Register via AuthLayout; show/hide
+ * password, inline field errors, spinner on the button).
  *
  * Auth logic is unchanged:
  * - client checks mirror the server rules; server errors such as
@@ -17,9 +18,8 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { apiErrorCode, useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { safeNext } from "../lib/startStep";
-import { BrandMark, Wordmark } from "../components/BrandLogo";
+import AuthLayout from "../components/AuthLayout";
 import PasswordField from "../components/PasswordField";
-import PublicPage from "../components/PublicPage";
 import TextField from "../components/TextField";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -92,82 +92,74 @@ export default function Login() {
   }
 
   return (
-    <PublicPage center>
-      <div className="mm-card">
-        <div className="mm-card-logo">
-          <BrandMark size={56} />
-          <Wordmark withAi={false} />
+    <AuthLayout heading="Welcome back">
+      {signedOut && (
+        <div role="status" className="mm-alert mm-alert-info">
+          You&apos;ve signed out.
         </div>
-        <h1>Welcome back</h1>
+      )}
+      {error && (
+        <div role="alert" className="mm-alert mm-alert-error">
+          {error}
+        </div>
+      )}
 
-        {signedOut && (
-          <div role="status" className="mm-alert mm-alert-info">
-            You&apos;ve signed out.
-          </div>
-        )}
-        {error && (
-          <div role="alert" className="mm-alert mm-alert-error">
-            {error}
-          </div>
-        )}
+      <form onSubmit={onSubmit} noValidate>
+        <TextField
+          id="login-email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={setEmail}
+          disabled={busy}
+          error={fieldErrors.email}
+        />
+        <PasswordField
+          id="login-password"
+          label="Password"
+          autoComplete="current-password"
+          value={password}
+          onChange={setPassword}
+          disabled={busy}
+          error={fieldErrors.password}
+        />
+        <button type="submit" className="mm-btn" disabled={busy}>
+          {busy && <span className="mm-spinner" aria-hidden="true" />}
+          {busy ? "Logging in…" : "Log in"}
+        </button>
+      </form>
 
-        <form onSubmit={onSubmit} noValidate>
-          <TextField
-            id="login-email"
-            label="Email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={setEmail}
-            disabled={busy}
-            error={fieldErrors.email}
-          />
-          <PasswordField
-            id="login-password"
-            label="Password"
-            autoComplete="current-password"
-            value={password}
-            onChange={setPassword}
-            disabled={busy}
-            error={fieldErrors.password}
-          />
-          <button type="submit" className="mm-btn" disabled={busy}>
-            {busy && <span className="mm-spinner" aria-hidden="true" />}
-            {busy ? "Logging in…" : "Log in"}
+      {unverified && (
+        <>
+          <button
+            type="button"
+            className="mm-btn mm-btn-ghost"
+            style={{ marginTop: 10 }}
+            disabled={resendBusy}
+            onClick={() => void onResend()}
+          >
+            {resendBusy ? "Sending verification email…" : "Resend verification email"}
           </button>
-        </form>
+          {resendMessage && (
+            <div role="status" className="mm-alert mm-alert-ok" style={{ marginTop: 12 }}>
+              {resendMessage}
+            </div>
+          )}
+        </>
+      )}
 
-        {unverified && (
-          <>
-            <button
-              type="button"
-              className="mm-btn mm-btn-ghost"
-              style={{ marginTop: 10 }}
-              disabled={resendBusy}
-              onClick={() => void onResend()}
-            >
-              {resendBusy ? "Sending verification email…" : "Resend verification email"}
-            </button>
-            {resendMessage && (
-              <div role="status" className="mm-alert mm-alert-ok" style={{ marginTop: 12 }}>
-                {resendMessage}
-              </div>
-            )}
-          </>
-        )}
-
-        <div className="mm-card-links">
-          <Link to="/forgot-password" className="mm-text-link">
-            Forgot password?
+      <div className="mm-card-links">
+        <Link to="/forgot-password" className="mm-text-link">
+          Forgot password?
+        </Link>
+        <span>
+          New here?{" "}
+          <Link to="/register" className="mm-text-link">
+            Sign up
           </Link>
-          <span>
-            New here?{" "}
-            <Link to="/register" className="mm-text-link">
-              Sign up
-            </Link>
-          </span>
-        </div>
+        </span>
       </div>
-    </PublicPage>
+    </AuthLayout>
   );
 }

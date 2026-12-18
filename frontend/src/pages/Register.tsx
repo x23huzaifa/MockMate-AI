@@ -1,6 +1,7 @@
 /**
- * Registration page (2026-11-21 redesign: same centred card as Login,
- * show/hide password, inline field errors, spinner on the button).
+ * Registration page (2026-12-18: same split-screen card as Login —
+ * form left, MockMate poster right, via AuthLayout; show/hide
+ * password, inline field errors, spinner on the button).
  *
  * Auth logic is unchanged:
  * - client checks mirror the server rules (first + last name combined
@@ -16,9 +17,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
-import { BrandMark, Wordmark } from "../components/BrandLogo";
+import AuthLayout from "../components/AuthLayout";
 import PasswordField from "../components/PasswordField";
-import PublicPage from "../components/PublicPage";
 import TextField from "../components/TextField";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -103,31 +103,25 @@ export default function Register() {
   }
 
   return (
-    <PublicPage center>
-      <div className="mm-card">
-        <div className="mm-card-logo">
-          <BrandMark size={56} />
-          <Wordmark withAi={false} />
-        </div>
-        <h1>Create your account</h1>
-
-        {success ? (
-          <>
-            <div role="status" className="mm-alert mm-alert-ok">
-              {success}
+    <AuthLayout heading="Create your account">
+      {success ? (
+        <>
+          <div role="status" className="mm-alert mm-alert-ok">
+            {success}
+          </div>
+          <Link to="/login" className="mm-btn" style={{ textDecoration: "none" }}>
+            Go to log in
+          </Link>
+        </>
+      ) : (
+        <>
+          {error && (
+            <div role="alert" className="mm-alert mm-alert-error">
+              {error}
             </div>
-            <Link to="/login" className="mm-btn" style={{ textDecoration: "none" }}>
-              Go to log in
-            </Link>
-          </>
-        ) : (
-          <>
-            {error && (
-              <div role="alert" className="mm-alert mm-alert-error">
-                {error}
-              </div>
-            )}
-            <form onSubmit={onSubmit} noValidate>
+          )}
+          <form onSubmit={onSubmit} noValidate>
+            <div className="mm-auth-name-row">
               <TextField
                 id="register-first-name"
                 label="First name"
@@ -146,51 +140,51 @@ export default function Register() {
                 disabled={busy}
                 error={fieldErrors.lastName}
               />
-              <TextField
-                id="register-email"
-                label="Email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={setEmail}
-                disabled={busy}
-                error={fieldErrors.email}
-              />
-              <PasswordField
-                id="register-password"
-                label="Password"
-                autoComplete="new-password"
-                value={password}
-                onChange={setPassword}
-                disabled={busy}
-                error={fieldErrors.password}
-                hint="At least 8 characters."
-              />
-              <PasswordField
-                id="register-confirm-password"
-                label="Confirm password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={setConfirmPassword}
-                disabled={busy}
-                error={fieldErrors.confirmPassword}
-              />
-              <button type="submit" className="mm-btn" disabled={busy}>
-                {busy && <span className="mm-spinner" aria-hidden="true" />}
-                {busy ? "Creating account…" : "Create account"}
-              </button>
-            </form>
-            <div className="mm-card-links" style={{ justifyContent: "center" }}>
-              <span>
-                Already have an account?{" "}
-                <Link to="/login" className="mm-text-link">
-                  Log in
-                </Link>
-              </span>
             </div>
-          </>
-        )}
-      </div>
-    </PublicPage>
+            <TextField
+              id="register-email"
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={setEmail}
+              disabled={busy}
+              error={fieldErrors.email}
+            />
+            <PasswordField
+              id="register-password"
+              label="Password"
+              autoComplete="new-password"
+              value={password}
+              onChange={setPassword}
+              disabled={busy}
+              error={fieldErrors.password}
+              hint="At least 8 characters."
+            />
+            <PasswordField
+              id="register-confirm-password"
+              label="Confirm password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={setConfirmPassword}
+              disabled={busy}
+              error={fieldErrors.confirmPassword}
+            />
+            <button type="submit" className="mm-btn" disabled={busy}>
+              {busy && <span className="mm-spinner" aria-hidden="true" />}
+              {busy ? "Creating account…" : "Create account"}
+            </button>
+          </form>
+          <div className="mm-card-links" style={{ justifyContent: "center" }}>
+            <span>
+              Already have an account?{" "}
+              <Link to="/login" className="mm-text-link">
+                Log in
+              </Link>
+            </span>
+          </div>
+        </>
+      )}
+    </AuthLayout>
   );
 }
