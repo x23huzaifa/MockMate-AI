@@ -158,7 +158,7 @@ export default function Landing() {
       <main className="mm-lp-hero">
         <div className="mm-lp-hero-text">
           <p className="mm-hero-eyebrow">
-            <b>LIVE</b> Mock interviews from your CV
+            <b>LIVE</b> Interview coaching, on demand
           </p>
           <HeroTitle />
           <p className="li-sub">Practise with Sara, an AI interview coach who listens, asks follow-ups and shows you what to improve.</p>
@@ -414,7 +414,7 @@ export default function Landing() {
         <h2 id="mm-cta-title">Ready for your next interview?</h2>
         <p>Upload your CV and talk to Sara. It takes about 15 minutes.</p>
         <Link to="/register" className="li-pill" style={{ textDecoration: "none" }}>
-          Start
+          Get Started
         </Link>
       </section>
       <SiteFooter />

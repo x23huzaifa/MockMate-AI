@@ -157,6 +157,7 @@
 .mm-lp-cta .li-pill {
   display: inline-flex;
   margin: 0 auto;
+  padding-left: 24px;
 }
 
 @media (max-width: 960px) {
