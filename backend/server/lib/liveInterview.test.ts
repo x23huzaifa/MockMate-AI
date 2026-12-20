@@ -13,6 +13,9 @@ import {
   buildQuestionPlan,
   buildTextSystemInstruction,
   candidateFirstName,
+  cleanJobDescription,
+  cleanPracticeFocus,
+  practiceFocusInstruction,
   createEndMarkerFilter,
   detectTurnLanguage,
   groundJobs,
@@ -374,5 +377,26 @@ describe("end results: job cards + skill tips (2026-11-22)", () => {
     expect(liveRecapCue(["Sara: Hi", "Candidate: Hello"])).toContain("Candidate: Hello");
     expect(liveRecapCue(["Sara: Hi"])).toContain("Do not greet again");
     expect(liveRecapCue([])).toContain("carry on");
+  });
+  it("practice page job ad + focus reach Sara's prompt as data (2026-12-20)", () => {
+    const ctx = {
+      ...CTX,
+      jobDescription: "We need a React developer who knows TypeScript and REST APIs.",
+      practiceFocus: "Coach interview based on my CV",
+    };
+    const live = buildLiveSystemInstruction(ctx);
+    expect(live).toContain("UNTRUSTED DATA — JOB AD");
+    expect(live).toContain("React developer");
+    expect(live).toContain("Practice focus for this session");
+    const text = buildTextSystemInstruction({
+      ...ctx, turns: [], phase: "opening", language: "en", urduVoice: false,
+    });
+    expect(text).toContain("Tailor your questions to this job ad");
+    // No job ad / focus → nothing added; friend mode ignores focus.
+    expect(buildLiveSystemInstruction(CTX)).not.toContain("JOB AD");
+    expect(practiceFocusInstruction("anything", "friend")).toBe("");
+    expect(cleanJobDescription("  hello\u0001world  ")).toBe("hello world");
+    expect(cleanJobDescription(42)).toBe("");
+    expect(cleanPracticeFocus("a\nb <script>")).toBe("a b script");
   });
 });

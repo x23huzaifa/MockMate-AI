@@ -55,16 +55,29 @@ export function liveStatus() {
   );
 }
 
-/** Start a session with the chosen mode and (optional) job role. */
+/** Start a session with the chosen mode and (optional) job role.
+ * Practice page extras: a pasted job ad and/or a practice focus are
+ * saved with the session so Sara tailors her questions to them. */
 export function startSession(
   cvId: number,
   coachMode: CoachMode = "coach",
   targetRole = "",
-  inputMode: "voice" | "text" | "both" = "both"
+  inputMode: "voice" | "text" | "both" = "both",
+  extras: { jobDescription?: string; practiceFocus?: string } = {}
 ) {
   return api<{ sessionId: number; candidateName: string; coachMode: CoachMode; targetRole: string }>(
     "/api/v1/live-interview/sessions",
-    { method: "POST", body: JSON.stringify({ cvId, coachMode, targetRole, inputMode }) }
+    {
+      method: "POST",
+      body: JSON.stringify({
+        cvId,
+        coachMode,
+        targetRole,
+        inputMode,
+        jobDescription: extras.jobDescription ?? "",
+        practiceFocus: extras.practiceFocus ?? "",
+      }),
+    }
   );
 }
 

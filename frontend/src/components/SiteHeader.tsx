@@ -69,27 +69,24 @@ export default function SiteHeader({
           >
             Home
           </Link>
-          <NavLink to="/live-interview" className={({ isActive }) => appLinkClass(isActive)}>
-            Practice
-          </NavLink>
-          <Link
-            to="/profile?tab=interviews"
-            className={appLinkClass(location.pathname === "/profile" && profileTab === "interviews")}
-            aria-current={
-              location.pathname === "/profile" && profileTab === "interviews" ? "page" : undefined
+          <NavLink
+            to="/practice"
+            className={({ isActive }) =>
+              appLinkClass(isActive || location.pathname === "/live-interview")
             }
           >
+            Practice
+          </NavLink>
+          <NavLink to="/history" className={({ isActive }) => appLinkClass(isActive)}>
             History
-          </Link>
+          </NavLink>
           <Link
-            to="/profile?tab=cvs"
+            to="/resume"
             className={appLinkClass(
-              (location.pathname === "/profile" && profileTab === "cvs") ||
-                location.pathname === "/cv-builder"
+              location.pathname === "/resume" || location.pathname === "/cv-builder"
             )}
             aria-current={
-              (location.pathname === "/profile" && profileTab === "cvs") ||
-              location.pathname === "/cv-builder"
+              location.pathname === "/resume" || location.pathname === "/cv-builder"
                 ? "page"
                 : undefined
             }

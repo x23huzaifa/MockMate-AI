@@ -3,7 +3,8 @@
  * extra removed: after login the app is only Upload CV / Start
  * interview → live interview → Jobs / Skill gap / CV Builder. /profile
  * came back as the profile dashboard on 2026-12-15 (login lands there;
- * /dashboard redirects to it in App.tsx). These other old
+ * /dashboard redirects to it in App.tsx). /history, /practice and
+ * /resume came back as real pages on 2026-12-20. These other old
  * paths only redirect now, so old bookmarks keep working. Their page
  * files were deleted in the clean release (2026-11-22); the backend
  * APIs are kept.
@@ -19,7 +20,6 @@ export const HIDDEN_APP_PATHS = [
   "/settings/languages",
   "/settings/communication",
   "/progress",
-  "/history",
   "/skill-gap",
   "/skills-agent",
   "/resume-tailoring",

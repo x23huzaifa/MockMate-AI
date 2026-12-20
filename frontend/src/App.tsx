@@ -14,6 +14,9 @@
  * Visible routes:
  * /                    → public landing page (signed in → /profile)
  * /profile             → protected profile dashboard (login lands here)
+ * /practice            → protected Practice page (job ad + MockMate types)
+ * /history             → protected History page (past sessions + filters)
+ * /resume              → protected Resume page (upload / build / collection)
  * /dashboard           → redirect to /profile
  * /login, /register    → auth
  * /verify-email, /reset-password, /forgot-password → auth email flows
@@ -24,7 +27,7 @@
  * *                    → NotFound page
  *
  * Hidden (redirect): /chat /cvs /jobs /interview/*
- * /settings/* /progress /history /skill-gap /skills-agent
+ * /settings/* /progress /skill-gap /skills-agent
  * /resume-tailoring /english-practice → /live-interview;
  * /logo-concepts → /
  */
@@ -57,6 +60,9 @@ const LiveInterview = lazy(() => import("./pages/LiveInterview"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Profile = lazy(() => import("./pages/Profile"));
+const Practice = lazy(() => import("./pages/Practice"));
+const History = lazy(() => import("./pages/History"));
+const Resume = lazy(() => import("./pages/Resume"));
 const Help = lazy(() => import("./pages/Help"));
 const NotAuthorized = lazy(() => import("./pages/Admin").then((m) => ({ default: m.NotAuthorized })));
 
@@ -174,6 +180,9 @@ export default function App() {
           }
         >
           <Route path="/profile" element={<Profile />} />
+          <Route path="/practice" element={<Practice />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/resume" element={<Resume />} />
           <Route path="/cv-builder" element={<CvBuilder />} />
           <Route path="/settings" element={<Settings />} />
           <Route

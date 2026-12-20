@@ -436,6 +436,10 @@ interface InterviewContext {
   coachMode?: CoachMode;
   /** The job role he picked before starting (e.g. "Frontend Developer"). */
   targetRole?: string;
+  /** Job ad pasted on the Practice page — Sara tailors questions to it. */
+  jobDescription?: string | null;
+  /** Practice-page focus (e.g. "Screening interview", language preference). */
+  practiceFocus?: string | null;
 }
 
 function interviewContext(c: InterviewContext): string {
@@ -446,6 +450,11 @@ function interviewContext(c: InterviewContext): string {
     `Silent rubric (never mention it):\n${SILENT_RUBRIC.map((r) => `- ${r}`).join("\n")}`,
     coachModeInstruction(c.coachMode ?? "coach"),
     roleInstruction(c.targetRole, c.coachMode ?? "coach"),
+    practiceFocusInstruction(c.practiceFocus, c.coachMode ?? "coach"),
+    c.jobDescription
+      ? dataBlock("JOB AD THE CANDIDATE IS PRACTISING FOR", c.jobDescription.slice(0, 5000)) +
+        "\nTailor your questions to this job ad: ask about the skills, tools and duties it names, probe gaps between the ad and the CV, and judge answers against what this job needs. Never read the ad back word for word."
+      : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -469,6 +478,31 @@ export function roleInstruction(role: string | undefined, mode: CoachMode): stri
   const r = cleanTargetRole(role);
   if (!r || mode === "friend") return "";
   return `Target job role (chosen by the candidate before starting): "${r}". Ask questions a real interviewer for a ${r} role would ask — mix role-specific technical questions with questions about their CV — and judge answers against what that role needs.`;
+}
+
+/** Longest job ad we accept from the Practice page. */
+export const JOB_DESCRIPTION_MAX = 5000;
+
+/** Clean a pasted job ad: keep the text, cap the length, drop control chars. */
+export function cleanJobDescription(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, JOB_DESCRIPTION_MAX);
+}
+
+/** Clean a practice focus label: one short line. */
+export function cleanPracticeFocus(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[\r\n\t<>{}\[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+/** The line telling Sara what this practice session should focus on. */
+export function practiceFocusInstruction(focus: string | null | undefined, mode: CoachMode): string {
+  const f = cleanPracticeFocus(focus);
+  if (!f || mode === "friend") return "";
+  return `Practice focus for this session (chosen by the candidate on the Practice page): "${f}". Shape the interview around this focus while still using their CV.`;
 }
 
 /** Name of the tool the live model calls when the interview is over. */

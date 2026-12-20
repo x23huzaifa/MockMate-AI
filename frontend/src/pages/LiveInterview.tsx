@@ -59,6 +59,7 @@ import { freeLearnLink } from "../lib/learnLinks";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { parseStartStep, stepAction } from "../lib/startStep";
+import { api } from "../lib/api";
 import SiteFooter from "../components/SiteFooter";
 import SiteHeader from "../components/SiteHeader";
 import HeroTitle from "../components/HeroTitle";
@@ -317,8 +318,35 @@ export default function LiveInterview() {
   // Coach mode (default) or Real interview — chosen on the start screen,
   // saved with the session on the server.
   const [coachMode, setCoachMode] = useState<CoachMode>(() =>
-    parseCoachMode(safeStorage(() => window.localStorage.getItem(COACH_STORAGE_KEY)))
+    // Practice page cards link here with ?mode= — that choice wins.
+    params.get("mode")
+      ? parseCoachMode(params.get("mode"))
+      : parseCoachMode(safeStorage(() => window.localStorage.getItem(COACH_STORAGE_KEY)))
   );
+  // Practice page focus (?focus=) and saved job ad (?job=<id>): saved
+  // with the session so Sara shapes her questions around them.
+  const [practiceFocus] = useState<string>(() => (params.get("focus") ?? "").slice(0, 120));
+  const [jobAd, setJobAd] = useState<{ title: string; description: string } | null>(null);
+  useEffect(() => {
+    const jobId = Number(params.get("job"));
+    if (!Number.isInteger(jobId) || jobId <= 0) return;
+    let alive = true;
+    api<{ jobProfile: { title: string; description: string | null } }>(
+      `/api/v1/job-profiles/${jobId}`
+    )
+      .then((d) => {
+        if (alive && d.jobProfile.description) {
+          setJobAd({ title: d.jobProfile.title, description: d.jobProfile.description });
+        }
+      })
+      .catch(() => {
+        /* job ad gone → normal interview from the CV */
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Job role he is practising for (optional), saved with the session.
   // Always starts blank: he types his own role (suggestions below the
   // field are never pre-selected).
@@ -985,7 +1013,10 @@ export default function LiveInterview() {
     }
     setMicProblem(null);
     setNote("Your interviewer is reading your CV…");
-    const s = await startSession(cvId, coachMode, targetRole.trim(), mode);
+    const s = await startSession(cvId, coachMode, targetRole.trim(), mode, {
+      jobDescription: jobAd?.description ?? "",
+      practiceFocus,
+    });
     // Text only never opens the voice call.
     const live = usesVoice(mode) && (await liveStatus().then((st) => st.live, () => false));
     prepareCall(s.sessionId, cvId, mode);
@@ -1376,6 +1407,15 @@ export default function LiveInterview() {
                 </span>
                 {stage === "preparing" ? "Preparing…" : "Upload CV"}
               </button>
+            )}
+            {(practiceFocus || jobAd) && (
+              <div className="li-resume" role="status">
+                <span>
+                  {jobAd
+                    ? `Practising for: ${jobAd.title} (from your saved job ad)`
+                    : `Practice focus: ${practiceFocus}`}
+                </span>
+              </div>
             )}
             <span className="mm-pick-label">Interview style</span>
             <ModeCards value={coachMode} onChange={pickCoach} disabled={stage === "preparing"} />

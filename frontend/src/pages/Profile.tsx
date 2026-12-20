@@ -7,29 +7,35 @@
  * details). Empty histories show empty states — never sample numbers.
  * The Overview tab is the dashboard home (2026-12-20): time greeting,
  * Up next, This week, Practise cards, Recent sessions and Resume row.
- * Other tabs: My Interviews, My CVs, Saved Jobs, Profile Settings
- * (desktop sidebar, mobile horizontal scroll). The Settings tab embeds
+ * Other tabs: Saved Jobs, Profile Settings (desktop sidebar, mobile
+ * horizontal scroll). History and Resume became their own pages on
+ * 2026-12-20 (/history, /resume); the old ?tab=interviews / ?tab=cvs
+ * links redirect there. The Settings tab embeds
  * the existing Settings page (change password / delete account) under
  * the profile-details form, so /settings keeps working too.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { importToCvBuilder } from "../lib/liveInterviewApi";
 import ConfirmModal from "../components/ConfirmModal";
+import { InterviewRow, fmtDate } from "../components/DashboardRows";
+import type {
+  BuilderCv,
+  ProfileInterview,
+  SavedJob,
+  UploadedCv,
+} from "../components/DashboardRows";
 import TextField from "../components/TextField";
 import { useTheme } from "./theme";
 import Settings from "./Settings";
 import "./Profile.css";
 
-type Tab = "overview" | "interviews" | "cvs" | "jobs" | "settings";
+type Tab = "overview" | "jobs" | "settings";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
-  { id: "interviews", label: "My Interviews" },
-  { id: "cvs", label: "My CVs" },
   { id: "jobs", label: "Saved Jobs" },
   { id: "settings", label: "Profile Settings" },
 ];
@@ -54,49 +60,6 @@ interface ProfileDetails {
   portfolioUrl: string;
   notificationsEnabled: boolean;
   defaultCvId: number | null;
-}
-
-interface ProfileInterview {
-  key: string;
-  source: "live" | "text";
-  sessionId: number;
-  resultId: number | null;
-  role: string;
-  date: string | null;
-  inputMode: "voice" | "text" | "both" | null;
-  coachMode: string | null;
-  score: number | null;
-  status: "completed" | "in-progress";
-  answerCount: number | null;
-}
-
-interface UploadedCv {
-  id: number;
-  filename: string;
-  status: string;
-  fileSize: number;
-  createdAt: string | null;
-  isDefault: boolean;
-  skills: string[];
-}
-
-interface BuilderCv {
-  id: number;
-  title: string;
-  template: string;
-  targetRole: string;
-  createdAt: string | null;
-  updatedAt: string | null;
-}
-
-interface SavedJob {
-  id: number;
-  title: string;
-  company: string;
-  description: string;
-  requiredSkills: string[];
-  matchPercent: number | null;
-  createdAt: string | null;
 }
 
 interface Dashboard {
@@ -136,24 +99,6 @@ function formFromProfile(p: ProfileDetails) {
   };
 }
 
-function fmtDate(value: string | null): string {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function inputModeLabel(mode: ProfileInterview["inputMode"]): string {
-  if (mode === "voice") return "Voice";
-  if (mode === "text") return "Text";
-  if (mode === "both") return "Voice + chat";
-  return "Mode not recorded";
-}
-
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
@@ -161,10 +106,12 @@ function errorText(err: unknown, fallback: string): string {
 export default function Profile() {
   const { logout, refresh } = useAuth();
   const { theme, setTheme } = useTheme();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tabParam = params.get("tab");
   const tab: Tab = TABS.some((t) => t.id === tabParam) ? (tabParam as Tab) : "overview";
+  // Old My Interviews / My CVs tabs are now their own pages.
+  if (tabParam === "interviews") return <Navigate to="/history" replace />;
+  if (tabParam === "cvs") return <Navigate to="/resume" replace />;
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -262,20 +209,7 @@ export default function Profile() {
             </section>
           ) : (
             <>
-              {tab === "overview" && (
-                <Overview data={data} onTab={goTab} />
-              )}
-              {tab === "interviews" && <Interviews data={data} />}
-              {tab === "cvs" && (
-                <Cvs
-                  data={data}
-                  busy={busy}
-                  run={run}
-                  setData={setData}
-                  askConfirm={setConfirm}
-                  navigate={navigate}
-                />
-              )}
+              {tab === "overview" && <Overview data={data} />}
               {tab === "jobs" && (
                 <Jobs data={data} busy={busy} run={run} load={load} askConfirm={setConfirm} />
               )}
@@ -316,39 +250,6 @@ export default function Profile() {
   );
 }
 
-function InterviewRow({ interview }: { interview: ProfileInterview }) {
-  return (
-    <li className="mm-profile-row">
-      <div className="mm-profile-row-main">
-        <strong>{interview.role}</strong>
-        <span>
-          {fmtDate(interview.date)} · {inputModeLabel(interview.inputMode)}
-          {interview.coachMode ? ` · ${interview.coachMode} mode` : ""}
-          {interview.answerCount !== null ? ` · ${interview.answerCount} answers` : ""} ·{" "}
-          {interview.status === "completed" ? "Completed" : "In progress"}
-        </span>
-      </div>
-      <div className="mm-profile-score" aria-label={interview.score !== null ? `Score ${interview.score} percent` : "No score yet"}>
-        {interview.score !== null ? `${interview.score}%` : "—"}
-        <small>readiness</small>
-      </div>
-      <div className="mm-profile-row-actions">
-        {interview.resultId !== null && (
-          <Link className="mm-profile-small-btn" to={`/live-interview?result=${interview.resultId}`}>
-            View Report
-          </Link>
-        )}
-        <Link
-          className="mm-profile-small-btn"
-          to={`/live-interview?role=${encodeURIComponent(interview.role)}`}
-        >
-          Practice Again
-        </Link>
-      </div>
-    </li>
-  );
-}
-
 function greetingForHour(hour: number): string {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
@@ -357,28 +258,28 @@ function greetingForHour(hour: number): string {
 
 const PRACTICE_CARDS = [
   {
-    title: "Start here: your two-minute pitch",
-    text: "Practise the introduction every interview opens with, and make it clear before anything else.",
-    role: "Introduction pitch",
+    title: "Sara Coach Interview",
+    text: "Sara interviews you from your CV and coaches you after every answer, in easy words.",
+    url: "/live-interview?mode=coach&focus=Coach+interview+based+on+my+CV",
   },
   {
-    title: "AI interview preparation",
-    text: "Practise with Sara, your AI interviewer, and get feedback on every answer.",
-    role: "",
+    title: "Real Interview + English Check",
+    text: "No hints during the interview. Your English mistakes are listed with corrections at the end.",
+    url: "/live-interview?mode=real&focus=Real+interview+with+English+check",
   },
   {
-    title: "Screening interview practice",
-    text: "Prepare for the first recruiter call: motivation, availability and your CV in plain words.",
-    role: "Screening interview",
+    title: "Learn to Speak with Sara",
+    text: "Interview speaking taught step by step, with model lines from your own CV.",
+    url: "/live-interview?mode=teach&focus=Learn+to+speak+in+an+interview",
   },
   {
-    title: "Second interview: the hiring manager",
-    text: "Use concrete examples, structured answers and calm replies to follow-up questions.",
-    role: "Hiring manager interview",
+    title: "Friend Chat / English Practice",
+    text: "A relaxed chat with Sara to build spoken English confidence. No scores.",
+    url: "/live-interview?mode=friend&focus=English+conversation+practice",
   },
 ];
 
-function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void }) {
+function Overview({ data }: { data: Dashboard }) {
   const { profile, stats } = data;
   const recent = data.interviews.slice(0, 5);
   const firstName =
@@ -427,7 +328,7 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
           </h1>
           <p>Pick up where you left off, or try something new.</p>
         </div>
-        <Link className="mm-dash-job-btn" to="/live-interview">
+        <Link className="mm-dash-job-btn" to="/practice">
           + Practise for a specific job
         </Link>
       </div>
@@ -436,7 +337,7 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
         <span className="mm-dash-eyebrow">Up next</span>
         <h2>Pick your next session</h2>
         <p>Choose something to practise and start whenever you are ready.</p>
-        <Link className="mm-dash-practise-btn" to="/live-interview">
+        <Link className="mm-dash-practise-btn" to="/practice">
           Practise
         </Link>
       </section>
@@ -444,9 +345,9 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
       <section className="mm-dash-card" aria-label="This week">
         <div className="mm-dash-card-head">
           <h2>This week</h2>
-          <button type="button" className="mm-dash-text-link" onClick={() => onTab("interviews")}>
+          <Link className="mm-dash-text-link" to="/history">
             History →
-          </button>
+          </Link>
         </div>
         <div className="mm-dash-week-stats">
           <div>
@@ -484,7 +385,7 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
       <section aria-label="Practise">
         <div className="mm-dash-card-head mm-dash-section-head">
           <h2>Practise</h2>
-          <Link className="mm-dash-text-link" to="/live-interview">
+          <Link className="mm-dash-text-link" to="/practice">
             Show all →
           </Link>
         </div>
@@ -494,14 +395,7 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
               <span className="mm-dash-card-eyebrow">Practice</span>
               <h3>{card.title}</h3>
               <p>{card.text}</p>
-              <Link
-                className="mm-dash-open-btn"
-                to={
-                  card.role
-                    ? `/live-interview?role=${encodeURIComponent(card.role)}`
-                    : "/live-interview"
-                }
-              >
+              <Link className="mm-dash-open-btn" to={card.url}>
                 Open
               </Link>
             </article>
@@ -515,7 +409,7 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
           <div className="mm-dash-empty">
             <strong>No sessions yet</strong>
             <p>Your scores and feedback will show up here after your first session.</p>
-            <Link className="mm-dash-text-link" to="/live-interview">
+            <Link className="mm-dash-text-link" to="/practice">
               Find a session →
             </Link>
           </div>
@@ -552,9 +446,9 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
               : `${resumeCount} resume${resumeCount === 1 ? "" : "s"} saved`}
           </span>
         </div>
-        <button type="button" className="mm-dash-text-link" onClick={() => onTab("cvs")}>
+        <Link className="mm-dash-text-link" to="/resume">
           Open
-        </button>
+        </Link>
       </section>
 
       <footer className="mm-dash-footer">
@@ -562,193 +456,6 @@ function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void 
         <span>© {now.getFullYear()} MockMate AI</span>
       </footer>
     </div>
-  );
-}
-
-function Interviews({ data }: { data: Dashboard }) {
-  return (
-    <section className="mm-card mm-profile-card">
-      <h2>My Interviews</h2>
-      <p className="mm-profile-muted">
-        Your live and text mock interviews, newest first. Scores are readiness percentages from
-        your saved reports.
-      </p>
-      {data.interviews.length === 0 ? (
-        <div className="mm-profile-empty">
-          <p>Abhi koi interview nahi hai.</p>
-          <Link className="mm-btn" to="/live-interview">
-            Start Interview
-          </Link>
-        </div>
-      ) : (
-        <ul className="mm-profile-list">
-          {data.interviews.map((i) => (
-            <InterviewRow key={i.key} interview={i} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-type RunFn = (key: string, action: () => Promise<void>, ok?: string) => Promise<void>;
-type ConfirmAsk = (c: { title: string; message: string; action: () => Promise<void> } | null) => void;
-
-function Cvs({
-  data,
-  busy,
-  run,
-  setData,
-  askConfirm,
-  navigate,
-}: {
-  data: Dashboard;
-  busy: string | null;
-  run: RunFn;
-  setData: (d: Dashboard) => void;
-  askConfirm: ConfirmAsk;
-  navigate: ReturnType<typeof useNavigate>;
-}) {
-  return (
-    <>
-      <section className="mm-card mm-profile-card">
-        <h2>Uploaded CVs</h2>
-        <p className="mm-profile-muted">
-          CVs you uploaded for interviews. Your default CV is the one marked below.
-        </p>
-        {data.uploadedCvs.length === 0 ? (
-          <div className="mm-profile-empty">
-            <p>Abhi koi uploaded CV nahi hai.</p>
-            <Link className="mm-btn" to="/live-interview?step=upload">
-              Upload CV
-            </Link>
-          </div>
-        ) : (
-          <ul className="mm-profile-list">
-            {data.uploadedCvs.map((cv) => (
-              <li className="mm-profile-row" key={cv.id}>
-                <div className="mm-profile-row-main">
-                  <strong>
-                    {cv.filename}{" "}
-                    {cv.isDefault && <span className="mm-profile-badge">Default</span>}
-                  </strong>
-                  <span>
-                    Uploaded {fmtDate(cv.createdAt)} · {cv.status} ·{" "}
-                    {Math.max(1, Math.round(cv.fileSize / 1024))} KB
-                    {cv.skills.length > 0 ? ` · Skills: ${cv.skills.slice(0, 6).join(", ")}` : ""}
-                  </span>
-                </div>
-                <div className="mm-profile-row-actions">
-                  <a className="mm-profile-small-btn" href={`/api/v1/cvs/${cv.id}/download`}>
-                    Download
-                  </a>
-                  {!cv.isDefault && cv.status === "ready" && (
-                    <button
-                      type="button"
-                      className="mm-profile-small-btn"
-                      disabled={busy !== null}
-                      onClick={() =>
-                        void run(`default-${cv.id}`, async () => {
-                          setData(
-                            await api<Dashboard>("/api/v1/profile/default-cv", {
-                              method: "PATCH",
-                              body: JSON.stringify({ cvId: cv.id }),
-                            })
-                          );
-                        }, "Default CV updated.")
-                      }
-                    >
-                      Make Default
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="mm-profile-small-btn"
-                    disabled={busy !== null}
-                    onClick={() =>
-                      void run(`edit-${cv.id}`, async () => {
-                        const docId = await importToCvBuilder(cv.id);
-                        navigate(`/cv-builder?doc=${docId}`);
-                      })
-                    }
-                  >
-                    Edit in CV Builder
-                  </button>
-                  <button
-                    type="button"
-                    className="mm-profile-small-btn is-danger"
-                    disabled={busy !== null}
-                    onClick={() =>
-                      askConfirm({
-                        title: "Delete this CV?",
-                        message: `"${cv.filename}" will be deleted from your account. This cannot be undone.`,
-                        action: () =>
-                          run(`del-cv-${cv.id}`, async () => {
-                            await api(`/api/v1/cvs/${cv.id}`, { method: "DELETE" });
-                            setData(await api<Dashboard>("/api/v1/profile"));
-                          }, "CV deleted."),
-                      })
-                    }
-                  >
-                    Delete
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="mm-card mm-profile-card">
-        <h2>CV Builder CVs</h2>
-        <p className="mm-profile-muted">CVs you created with the CV Builder.</p>
-        {data.builderCvs.length === 0 ? (
-          <div className="mm-profile-empty">
-            <p>Abhi koi CV Builder CV nahi hai.</p>
-            <Link className="mm-btn" to="/cv-builder">
-              Build CV
-            </Link>
-          </div>
-        ) : (
-          <ul className="mm-profile-list">
-            {data.builderCvs.map((cv) => (
-              <li className="mm-profile-row" key={cv.id}>
-                <div className="mm-profile-row-main">
-                  <strong>{cv.title}</strong>
-                  <span>
-                    {cv.template} template
-                    {cv.targetRole ? ` · ${cv.targetRole}` : ""} · Updated {fmtDate(cv.updatedAt)}
-                  </span>
-                </div>
-                <div className="mm-profile-row-actions">
-                  <Link className="mm-profile-small-btn" to={`/cv-builder?doc=${cv.id}`}>
-                    Open / Edit / Download
-                  </Link>
-                  <button
-                    type="button"
-                    className="mm-profile-small-btn is-danger"
-                    disabled={busy !== null}
-                    onClick={() =>
-                      askConfirm({
-                        title: "Delete this CV?",
-                        message: `"${cv.title}" will be deleted from your account. This cannot be undone.`,
-                        action: () =>
-                          run(`del-doc-${cv.id}`, async () => {
-                            await api(`/api/v1/cv-builder/${cv.id}`, { method: "DELETE" });
-                            setData(await api<Dashboard>("/api/v1/profile"));
-                          }, "CV deleted."),
-                      })
-                    }
-                  >
-                    Delete
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
   );
 }
 

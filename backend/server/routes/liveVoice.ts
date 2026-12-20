@@ -124,6 +124,8 @@ export interface CallContext {
   priorTurns?: number;
   /** Coach mode / real interview chosen on the start screen. */
   coachMode?: CoachMode;
+  jobDescription?: string | null;
+  practiceFocus?: string | null;
   /** Job role picked on the start screen ("" = none). */
   targetRole?: string;
 }
@@ -188,7 +190,7 @@ export async function authorizeLiveUpgrade(
     .map((t) => `${t.role === "assistant" ? "Sara" : "Candidate"}: ${t.content.slice(0, 300)}`);
   return {
     ok: true,
-    value: { userId: user.id, sessionId, cv, priorLines, priorTurns: prior.length, coachMode: coachModeFromTitle(session.title), targetRole: targetRoleFromTitle(session.title) },
+    value: { userId: user.id, sessionId, cv, priorLines, priorTurns: prior.length, coachMode: coachModeFromTitle(session.title), targetRole: targetRoleFromTitle(session.title), jobDescription: session.jobDescription, practiceFocus: session.practiceFocus },
   };
 }
 
@@ -263,6 +265,8 @@ export function runLiveCall(
     topics: buildInterviewTopics(fields),
     coachMode: ctx.coachMode ?? "coach",
     targetRole: ctx.targetRole,
+    jobDescription: ctx.jobDescription,
+    practiceFocus: ctx.practiceFocus,
   });
   const transcript = new TranscriptCollector();
   const vad: LiveVadMode = deps.vad ?? liveVadMode();

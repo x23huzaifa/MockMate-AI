@@ -574,6 +574,10 @@ export const chatConversations = mysqlTable("chat_conversations", {
   title: varchar("title", { length: 200 }).notNull().default("New chat"),
   /** Live-interview input mode: "voice" | "text" | "both" (migration 0020). NULL on older rows. */
   inputMode: varchar("inputMode", { length: 16 }),
+  /** Job ad pasted on the Practice page (migration 0021). NULL = none. */
+  jobDescription: text("jobDescription"),
+  /** Practice-page focus, e.g. "Screening interview" (migration 0021). */
+  practiceFocus: varchar("practiceFocus", { length: 120 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },

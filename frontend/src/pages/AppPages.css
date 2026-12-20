@@ -1,0 +1,184 @@
+/* Practice / History / Resume pages (2026-12-20).
+ * Reference-page layout (grouped cards, filter pills, option cards)
+ * in MockMate's own design system: --li-* tokens + mm-dash-* cards
+ * from Profile.css. No new colours. */
+.mm-page-head {
+  padding: 10px 2px 2px;
+}
+.mm-page-head h1 {
+  margin: 0;
+  font-size: clamp(30px, 4.5vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-align: left;
+}
+.mm-page-head p {
+  margin: 7px 0 0;
+  color: var(--li-muted);
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 640px;
+}
+.mm-page-section-head {
+  padding: 14px 2px 12px;
+}
+.mm-page-section-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.mm-page-section-head p {
+  margin: 4px 0 0;
+  color: var(--li-muted);
+  font-size: 13.5px;
+}
+
+/* Tabs / filters (Practice job-ad tabs, History filters) */
+.mm-page-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mm-page-tab {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--li-line);
+  border-radius: 999px;
+  background: var(--li-surface);
+  color: var(--li-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mm-page-tab:hover {
+  color: var(--li-ink);
+  border-color: var(--li-ink);
+}
+.mm-page-tab[aria-selected="true"] {
+  background: var(--mm-grad-strong);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* Job-ad box */
+.mm-jobad-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 18px;
+}
+.mm-jobad-wide {
+  grid-column: 1 / -1;
+}
+.mm-jobad-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.mm-jobad-note {
+  color: var(--li-muted);
+  font-size: 13px;
+}
+textarea.mm-input {
+  min-height: 150px;
+  resize: vertical;
+}
+
+/* Practice path card meta (sessions done + suggested minutes) */
+.mm-path-meta {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  color: var(--li-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.mm-path-meta span::before {
+  content: "• ";
+  color: var(--mm-accent);
+}
+.mm-lang-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mm-lang-row label {
+  color: var(--li-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.mm-lang-row select {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--li-line);
+  border-radius: 999px;
+  background: var(--li-surface);
+  color: var(--li-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Resume option cards */
+.mm-resume-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.mm-resume-option {
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  border: 1px solid var(--li-line);
+  border-radius: 20px;
+  background: var(--li-surface);
+  box-shadow: var(--li-shadow);
+}
+.mm-resume-option h2 {
+  margin: 14px 0 8px;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.mm-resume-option p {
+  flex: 1;
+  margin: 0;
+  color: var(--li-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.mm-resume-option .mm-dash-open-btn {
+  cursor: pointer;
+  font: inherit;
+  background: transparent;
+}
+.mm-resume-option .mm-dash-open-btn.is-primary {
+  background: var(--mm-grad-strong);
+  border-color: transparent;
+  color: #ffffff;
+}
+.mm-upload-progress {
+  margin-top: 14px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--li-chip);
+  overflow: hidden;
+}
+.mm-upload-progress i {
+  display: block;
+  height: 100%;
+  background: var(--mm-grad-strong);
+  transition: width 0.2s ease;
+}
+
+@media (max-width: 700px) {
+  .mm-jobad-grid,
+  .mm-resume-options {
+    grid-template-columns: 1fr;
+  }
+}

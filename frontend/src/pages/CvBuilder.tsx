@@ -229,7 +229,11 @@ export default function CvBuilder() {
       if (!initialized.current) {
         initialized.current = true;
         const wanted = data.documents.find((d) => d.id === docParam);
-        if (wanted) {
+        if (searchParams.get("new") === "1") {
+          // Resume page "Build a new resume": always a fresh document,
+          // never the auto-filled or newest one.
+          startNewCv();
+        } else if (wanted) {
           setActiveId(wanted.id);
           setChosenStyle(normalizeCvStyle(wanted.template));
           setStep("style");

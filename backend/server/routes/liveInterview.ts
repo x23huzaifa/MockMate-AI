@@ -55,6 +55,8 @@ import {
   LIVE_TITLE_PREFIX,
   coachModeFromTitle,
   targetRoleFromTitle,
+  cleanJobDescription,
+  cleanPracticeFocus,
   cleanTargetRole,
   parseCoachMode,
   sessionTitle,
@@ -463,7 +465,13 @@ router.post(
     }
     const name = candidateFirstName(cvFieldsOf(cv));
     // Coach mode / real interview from the start screen (default coach).
-    const body = req.body as { coachMode?: unknown; targetRole?: unknown; inputMode?: unknown };
+    const body = req.body as {
+      coachMode?: unknown;
+      targetRole?: unknown;
+      inputMode?: unknown;
+      jobDescription?: unknown;
+      practiceFocus?: unknown;
+    };
     const coachMode = parseCoachMode(body.coachMode);
     // Job role he picked (optional) — kept in the title, like the mode.
     const targetRole = cleanTargetRole(body.targetRole);
@@ -471,8 +479,17 @@ router.post(
       body.inputMode === "voice" || body.inputMode === "text" || body.inputMode === "both"
         ? body.inputMode
         : null;
-    const sessionId = await store.createSession(userId, sessionTitle(name, coachMode, targetRole), inputMode);
-    res.status(201).json({ sessionId, candidateName: name, coachMode, targetRole });
+    // Practice page: a pasted job ad and/or a chosen focus, saved with the
+    // session so Sara's questions are tailored to them (migration 0021).
+    const jobDescription = cleanJobDescription(body.jobDescription) || null;
+    const practiceFocus = cleanPracticeFocus(body.practiceFocus) || null;
+    const sessionId = await store.createSession(
+      userId,
+      sessionTitle(name, coachMode, targetRole),
+      inputMode,
+      { jobDescription, practiceFocus }
+    );
+    res.status(201).json({ sessionId, candidateName: name, coachMode, targetRole, practiceFocus });
   })
 );
 
@@ -606,6 +623,8 @@ router.post(
           topics: buildInterviewTopics(fields),
           coachMode: coachModeFromTitle(session.title),
           targetRole: targetRoleFromTitle(session.title),
+          jobDescription: session.jobDescription,
+          practiceFocus: session.practiceFocus,
           turns,
           phase,
           language,
