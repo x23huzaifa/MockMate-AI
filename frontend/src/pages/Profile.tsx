@@ -5,7 +5,9 @@
  * which aggregates the user's real rows (live interviews + results,
  * uploaded CVs, CV Builder documents, saved practice jobs, saved profile
  * details). Empty histories show empty states — never sample numbers.
- * Tabs: Overview, My Interviews, My CVs, Saved Jobs, Profile Settings
+ * The Overview tab is the dashboard home (2026-12-20): time greeting,
+ * Up next, This week, Practise cards, Recent sessions and Resume row.
+ * Other tabs: My Interviews, My CVs, Saved Jobs, Profile Settings
  * (desktop sidebar, mobile horizontal scroll). The Settings tab embeds
  * the existing Settings page (change password / delete account) under
  * the profile-details form, so /settings keeps working too.
@@ -145,12 +147,6 @@ function fmtDate(value: string | null): string {
   });
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "M";
-  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
-}
-
 function inputModeLabel(mode: ProfileInterview["inputMode"]): string {
   if (mode === "voice") return "Voice";
   if (mode === "text") return "Text";
@@ -163,7 +159,7 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 export default function Profile() {
-  const { user, logout, refresh } = useAuth();
+  const { logout, refresh } = useAuth();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -216,11 +212,11 @@ export default function Profile() {
   }
 
   const profile = data?.profile;
-  const displayName = profile?.name || user?.name || "Your profile";
 
   return (
     <div className="mm-profile">
-      <div className="mm-profile-layout">
+      <div className={`mm-profile-layout${tab === "overview" ? " is-home" : ""}`}>
+        {tab !== "overview" && (
         <nav className="mm-profile-tabs" role="tablist" aria-label="Profile sections">
           {TABS.map((t) => (
             <button
@@ -235,6 +231,7 @@ export default function Profile() {
             </button>
           ))}
         </nav>
+        )}
 
         <div className="mm-profile-main">
           {error && (
@@ -266,12 +263,7 @@ export default function Profile() {
           ) : (
             <>
               {tab === "overview" && (
-                <Overview
-                  data={data}
-                  displayName={displayName}
-                  onEdit={() => goTab("settings")}
-                  onTab={goTab}
-                />
+                <Overview data={data} onTab={goTab} />
               )}
               {tab === "interviews" && <Interviews data={data} />}
               {tab === "cvs" && (
@@ -357,163 +349,219 @@ function InterviewRow({ interview }: { interview: ProfileInterview }) {
   );
 }
 
-function Overview({
-  data,
-  displayName,
-  onEdit,
-  onTab,
-}: {
-  data: Dashboard;
-  displayName: string;
-  onEdit: () => void;
-  onTab: (tab: Tab) => void;
-}) {
+function greetingForHour(hour: number): string {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+const PRACTICE_CARDS = [
+  {
+    title: "Start here: your two-minute pitch",
+    text: "Practise the introduction every interview opens with, and make it clear before anything else.",
+    role: "Introduction pitch",
+  },
+  {
+    title: "AI interview preparation",
+    text: "Practise with Sara, your AI interviewer, and get feedback on every answer.",
+    role: "",
+  },
+  {
+    title: "Screening interview practice",
+    text: "Prepare for the first recruiter call: motivation, availability and your CV in plain words.",
+    role: "Screening interview",
+  },
+  {
+    title: "Second interview: the hiring manager",
+    text: "Use concrete examples, structured answers and calm replies to follow-up questions.",
+    role: "Hiring manager interview",
+  },
+];
+
+function Overview({ data, onTab }: { data: Dashboard; onTab: (tab: Tab) => void }) {
   const { profile, stats } = data;
   const recent = data.interviews.slice(0, 5);
+  const firstName =
+    profile.firstName?.trim() || profile.name.trim().split(/\s+/)[0] || "there";
+  const greeting = greetingForHour(new Date().getHours());
+
+  // This week = Sunday to Saturday, from the user's real interview dates.
+  const now = new Date();
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+    const count = data.interviews.filter((interview) => {
+      if (!interview.date) return false;
+      const d = new Date(interview.date);
+      return (
+        !Number.isNaN(d.getTime()) &&
+        d.getFullYear() === day.getFullYear() &&
+        d.getMonth() === day.getMonth() &&
+        d.getDate() === day.getDate()
+      );
+    }).length;
+    return { label: "SMTWTFS"[i], count };
+  });
+  const weekInterviews = data.interviews.filter((interview) => {
+    if (!interview.date) return false;
+    const d = new Date(interview.date);
+    return !Number.isNaN(d.getTime()) && d >= weekStart && d < weekEnd;
+  });
+  const weekScores = weekInterviews
+    .map((interview) => interview.score)
+    .filter((score): score is number => score !== null);
+  const weekAverage =
+    weekScores.length > 0
+      ? Math.round(weekScores.reduce((sum, score) => sum + score, 0) / weekScores.length)
+      : null;
+  const maxDayCount = Math.max(1, ...weekDays.map((day) => day.count));
+  const resumeCount = data.uploadedCvs.length + data.builderCvs.length;
+
   return (
-    <>
-      <section className="mm-card mm-profile-card">
-        <div className="mm-profile-head">
-          <span className="mm-profile-avatar" aria-hidden="true">
-            {initials(displayName)}
-          </span>
-          <div className="mm-profile-head-text">
-            <h1>{displayName}</h1>
-            <p>{profile.email}</p>
-            <p>
-              {profile.displayTargetRole
-                ? `Target role: ${profile.displayTargetRole}`
-                : "Add your target role in Profile Settings."}
-              {profile.memberSince ? ` · Member since ${fmtDate(profile.memberSince)}` : ""}
-            </p>
+    <div className="mm-dash-home">
+      <div className="mm-dash-greeting">
+        <div>
+          <h1>
+            {greeting}, {firstName}
+          </h1>
+          <p>Pick up where you left off, or try something new.</p>
+        </div>
+        <Link className="mm-dash-job-btn" to="/live-interview">
+          + Practise for a specific job
+        </Link>
+      </div>
+
+      <section className="mm-dash-upnext" aria-label="Up next">
+        <span className="mm-dash-eyebrow">Up next</span>
+        <h2>Pick your next session</h2>
+        <p>Choose something to practise and start whenever you are ready.</p>
+        <Link className="mm-dash-practise-btn" to="/live-interview">
+          Practise
+        </Link>
+      </section>
+
+      <section className="mm-dash-card" aria-label="This week">
+        <div className="mm-dash-card-head">
+          <h2>This week</h2>
+          <button type="button" className="mm-dash-text-link" onClick={() => onTab("interviews")}>
+            History →
+          </button>
+        </div>
+        <div className="mm-dash-week-stats">
+          <div>
+            <span>Sessions</span>
+            <strong>{weekInterviews.length}</strong>
           </div>
-          <button type="button" className="mm-profile-small-btn" onClick={onEdit}>
-            Edit Profile
-          </button>
+          <div>
+            <span>Average score</span>
+            <strong>{weekAverage !== null ? `${weekAverage}%` : "—"}</strong>
+          </div>
+          <div>
+            <span>All time</span>
+            <strong>{stats.totalInterviews}</strong>
+          </div>
         </div>
-        <div className="mm-profile-actions" style={{ marginTop: 20 }}>
-          <Link className="mm-btn" to="/live-interview">
-            Start Live Interview
+        <div className="mm-dash-week-bars" aria-label="Sessions per day this week">
+          {weekDays.map((day, i) => (
+            <div
+              className="mm-dash-week-day"
+              key={i}
+              title={`${day.count} session${day.count === 1 ? "" : "s"}`}
+            >
+              <i
+                style={{
+                  height: day.count === 0 ? 4 : 10 + Math.round((day.count / maxDayCount) * 34),
+                }}
+              />
+              <span>{day.label}</span>
+            </div>
+          ))}
+        </div>
+        <p className="mm-dash-note">Scores are readiness percentages from your saved reports.</p>
+      </section>
+
+      <section aria-label="Practise">
+        <div className="mm-dash-card-head mm-dash-section-head">
+          <h2>Practise</h2>
+          <Link className="mm-dash-text-link" to="/live-interview">
+            Show all →
           </Link>
-          <Link className="mm-btn mm-btn-ghost" to="/cv-builder">
-            Build / Update CV
-          </Link>
-          <button type="button" className="mm-btn mm-btn-ghost" onClick={() => onTab("jobs")}>
-            Practice for a Job
-          </button>
+        </div>
+        <div className="mm-dash-practice-grid">
+          {PRACTICE_CARDS.map((card) => (
+            <article className="mm-dash-practice-card" key={card.title}>
+              <span className="mm-dash-card-eyebrow">Practice</span>
+              <h3>{card.title}</h3>
+              <p>{card.text}</p>
+              <Link
+                className="mm-dash-open-btn"
+                to={
+                  card.role
+                    ? `/live-interview?role=${encodeURIComponent(card.role)}`
+                    : "/live-interview"
+                }
+              >
+                Open
+              </Link>
+            </article>
+          ))}
         </div>
       </section>
 
-      <section className="mm-profile-stats" aria-label="Your practice summary">
-        <div className="mm-profile-stat">
-          <strong>{stats.totalInterviews}</strong>
-          <span>Total interviews ({stats.completedInterviews} completed)</span>
-        </div>
-        <div className="mm-profile-stat">
-          <strong>{stats.averageScore !== null ? `${stats.averageScore}%` : "—"}</strong>
-          <span>Average readiness score</span>
-        </div>
-        <div className="mm-profile-stat">
-          <strong>{stats.bestScore !== null ? `${stats.bestScore}%` : "—"}</strong>
-          <span>Best readiness score</span>
-        </div>
-        <div className="mm-profile-stat">
-          <strong>{stats.totalCvs}</strong>
-          <span>CVs saved</span>
-        </div>
-        <div className="mm-profile-stat">
-          <strong style={{ fontSize: 20, paddingTop: 6 }}>{fmtDate(stats.lastPracticeDate)}</strong>
-          <span>Last practice</span>
-        </div>
-      </section>
-
-      <section className="mm-card mm-profile-card">
-        <h2>Recent interviews</h2>
+      <section className="mm-dash-card" aria-label="Recent sessions">
+        <h2>Recent sessions</h2>
         {recent.length === 0 ? (
-          <div className="mm-profile-empty">
-            <p>Abhi koi interview nahi hai. Your first practice will appear here.</p>
-            <Link className="mm-btn" to="/live-interview">
-              Start Interview
+          <div className="mm-dash-empty">
+            <strong>No sessions yet</strong>
+            <p>Your scores and feedback will show up here after your first session.</p>
+            <Link className="mm-dash-text-link" to="/live-interview">
+              Find a session →
             </Link>
           </div>
         ) : (
           <ul className="mm-profile-list">
-            {recent.map((i) => (
-              <InterviewRow key={i.key} interview={i} />
+            {recent.map((interview) => (
+              <InterviewRow key={interview.key} interview={interview} />
             ))}
           </ul>
         )}
       </section>
 
-      <section className="mm-card mm-profile-card">
-        <h2>Progress &amp; skills</h2>
-        {data.progress.points.length === 0 ? (
-          <p className="mm-profile-muted">
-            Complete an interview to see your readiness progress and skill feedback here.
-          </p>
-        ) : (
-          <>
-            <div className="mm-profile-chart" aria-label="Readiness score over recent interviews">
-              {data.progress.points.map((p, idx) => (
-                <div className="mm-profile-bar" key={`${p.date}-${idx}`} title={`${p.role}: ${p.score}%`}>
-                  <span>{p.score}%</span>
-                  <i style={{ height: Math.max(8, Math.round(p.score * 0.85)) }} />
-                  <span>{fmtDate(p.date)}</span>
-                </div>
-              ))}
-            </div>
-            <p className="mm-profile-muted">
-              Readiness = % of the role&apos;s skills on your CV or shown in the interview.
-            </p>
-          </>
-        )}
-        {data.progress.strongSkills.length > 0 && (
-          <>
-            <h3>Strong skills</h3>
-            <div className="mm-profile-chips">
-              {data.progress.strongSkills.map((s) => (
-                <span className="mm-profile-badge" key={s}>{s}</span>
-              ))}
-            </div>
-          </>
-        )}
-        {data.progress.improveSkills.length > 0 && (
-          <>
-            <h3>Improve next</h3>
-            <div className="mm-profile-chips">
-              {data.progress.improveSkills.map((s) => (
-                <span className="mm-profile-badge" key={s}>{s}</span>
-              ))}
-            </div>
-          </>
-        )}
+      <section className="mm-dash-resume-row" aria-label="Resume">
+        <span className="mm-dash-resume-icon" aria-hidden="true">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <path d="M14 2v6h6M9 13h6M9 17h6" />
+          </svg>
+        </span>
+        <div>
+          <strong>Resume</strong>
+          <span>
+            {resumeCount === 0
+              ? "No resumes yet"
+              : `${resumeCount} resume${resumeCount === 1 ? "" : "s"} saved`}
+          </span>
+        </div>
+        <button type="button" className="mm-dash-text-link" onClick={() => onTab("cvs")}>
+          Open
+        </button>
       </section>
 
-      <section className="mm-card mm-profile-card">
-        <h2>My CVs</h2>
-        <p className="mm-profile-muted">
-          {data.uploadedCvs.length} uploaded · {data.builderCvs.length} built with CV Builder
-          {profile.defaultCvId ? " · a default CV is selected" : ""}
-        </p>
-        {stats.totalCvs === 0 ? (
-          <div className="mm-profile-empty">
-            <p>Abhi koi CV save nahi hai.</p>
-            <Link className="mm-btn" to="/live-interview?step=upload">
-              Upload CV
-            </Link>{" "}
-            <Link className="mm-btn mm-btn-ghost" to="/cv-builder">
-              Build CV
-            </Link>
-          </div>
-        ) : (
-          <div className="mm-profile-actions" style={{ marginTop: 14 }}>
-            <button type="button" className="mm-btn mm-btn-ghost" onClick={() => onTab("cvs")}>
-              View My CVs
-            </button>
-          </div>
-        )}
-      </section>
-    </>
+      <footer className="mm-dash-footer">
+        <span>MockMate AI — practise the interview before the real one.</span>
+        <span>© {now.getFullYear()} MockMate AI</span>
+      </footer>
+    </div>
   );
 }
 

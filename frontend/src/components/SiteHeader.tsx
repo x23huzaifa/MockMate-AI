@@ -1,14 +1,14 @@
 /**
  * The one header used on every page (2026-11-21 redesign).
  *
- * Signed out: the public links and auth actions. Signed in: Live
- * Interview and CV Builder links with a wide account button (first name,
+ * Signed out: the public links and auth actions. Signed in: Home,
+ * Practice, History and Resume links with a wide account button (first name,
  * Get-started size) that opens the account dropdown. Always: the home logo
  * and light/dark icon. Sticky glass bar (brand.css .mm-header).
  * `children` lets the live interview add its call chips (timer etc.).
  */
 import type { ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../pages/theme";
 import AccountMenu from "./AccountMenu";
@@ -29,6 +29,10 @@ export default function SiteHeader({
 }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
+  const profileTab = new URLSearchParams(location.search).get("tab");
+  const appLinkClass = (active: boolean) =>
+    `mm-app-link${active ? " is-active" : ""}`;
   return (
     <header className="li-top mm-header">
       {hideAccount ? (
@@ -58,8 +62,40 @@ export default function SiteHeader({
       )}
       {user && !hideAccount && (
         <nav className="mm-app-nav" aria-label="App">
-          <Link to="/live-interview" className="mm-pill-sm">Live Interview</Link>
-          <Link to="/cv-builder" className="mm-pill-sm">CV Builder</Link>
+          <Link
+            to="/profile"
+            className={appLinkClass(location.pathname === "/profile" && !profileTab)}
+            aria-current={location.pathname === "/profile" && !profileTab ? "page" : undefined}
+          >
+            Home
+          </Link>
+          <NavLink to="/live-interview" className={({ isActive }) => appLinkClass(isActive)}>
+            Practice
+          </NavLink>
+          <Link
+            to="/profile?tab=interviews"
+            className={appLinkClass(location.pathname === "/profile" && profileTab === "interviews")}
+            aria-current={
+              location.pathname === "/profile" && profileTab === "interviews" ? "page" : undefined
+            }
+          >
+            History
+          </Link>
+          <Link
+            to="/profile?tab=cvs"
+            className={appLinkClass(
+              (location.pathname === "/profile" && profileTab === "cvs") ||
+                location.pathname === "/cv-builder"
+            )}
+            aria-current={
+              (location.pathname === "/profile" && profileTab === "cvs") ||
+              location.pathname === "/cv-builder"
+                ? "page"
+                : undefined
+            }
+          >
+            Resume
+          </Link>
         </nav>
       )}
       <div className="li-top-actions">
