@@ -12,12 +12,12 @@
  * thin footer). The dev-only /logo-concepts page redirects home.
  *
  * Visible routes:
- * /                    → public landing page (signed in → /profile)
- * /profile             → protected profile dashboard (login lands here)
+ * /                    → public landing page (signed in → /dashboard)
+ * /dashboard           → protected dashboard home (login lands here)
+ * /profile             → protected My Profile page (drawer → My Profile)
  * /practice            → protected Practice page (job ad + MockMate types)
  * /history             → protected History page (past sessions + filters)
  * /resume              → protected Resume page (upload / build / collection)
- * /dashboard           → redirect to /profile
  * /login, /register    → auth
  * /verify-email, /reset-password, /forgot-password → auth email flows
  * /features, /how-it-works, /about, /contact, /privacy, /terms → info pages
@@ -157,7 +157,7 @@ export default function App() {
           <Route key={p} path={p} element={<Navigate to="/" replace />} />
         ))}
         {/* Live interview (2026-11-21): the main experience — full-screen,
-            outside the sidebar shell. /dashboard now lands here too. */}
+            outside the sidebar shell. */}
         <Route
           path="/live-interview"
           element={
@@ -166,7 +166,6 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/dashboard" element={<Navigate to="/profile" replace />} />
         {HIDDEN_APP_PATHS.map((p) => (
           <Route key={p} path={p} element={<Navigate to="/live-interview" replace />} />
         ))}
@@ -179,7 +178,8 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/dashboard" element={<Profile view="dashboard" />} />
+          <Route path="/profile" element={<Profile view="profile" />} />
           <Route path="/practice" element={<Practice />} />
           <Route path="/history" element={<History />} />
           <Route path="/resume" element={<Resume />} />

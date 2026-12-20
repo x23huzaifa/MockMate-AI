@@ -83,10 +83,14 @@ export interface ProfileDetailsInput {
   firstName?: string;
   lastName?: string;
   phone?: string | null;
+  country?: string | null;
   city?: string | null;
   education?: string | null;
   experienceLevel?: string | null;
   targetRole?: string | null;
+  industry?: string | null;
+  mentorMode?: string | null;
+  mentorLanguage?: string | null;
   skills?: string[];
   linkedinUrl?: string | null;
   githubUrl?: string | null;
@@ -96,10 +100,12 @@ export interface ProfileDetailsInput {
 
 const TEXT_LIMITS: Array<[keyof ProfileDetailsInput, number, string]> = [
   ["phone", 64, "Phone"],
+  ["country", 120, "Country"],
   ["city", 120, "City"],
   ["education", 255, "Education"],
   ["experienceLevel", 64, "Experience level"],
   ["targetRole", 255, "Target role"],
+  ["industry", 255, "Industry"],
   ["linkedinUrl", 512, "LinkedIn link"],
   ["githubUrl", 512, "GitHub link"],
   ["portfolioUrl", 512, "Portfolio link"],
@@ -166,6 +172,22 @@ export function validateProfileInput(
     value.skills = skills;
   }
 
+  // Mentor preference: only Sara's real modes / reply languages.
+  const MENTOR_MODES = ["coach", "real", "teach", "friend"];
+  if (b.mentorMode !== undefined) {
+    if (b.mentorMode !== null && !MENTOR_MODES.includes(b.mentorMode as string)) {
+      return { error: "Mentor mode must be coach, real, teach or friend." };
+    }
+    value.mentorMode = (b.mentorMode as string | null) || null;
+  }
+  const MENTOR_LANGUAGES = ["english", "roman-urdu", "mix"];
+  if (b.mentorLanguage !== undefined) {
+    if (b.mentorLanguage !== null && !MENTOR_LANGUAGES.includes(b.mentorLanguage as string)) {
+      return { error: "Mentor language must be english, roman-urdu or mix." };
+    }
+    value.mentorLanguage = (b.mentorLanguage as string | null) || null;
+  }
+
   if (b.notificationsEnabled !== undefined) {
     if (typeof b.notificationsEnabled !== "boolean") {
       return { error: "Notification preference must be true or false." };
@@ -213,10 +235,14 @@ function publicDetails(
     role: user.role,
     memberSince: iso(user.createdAt),
     phone: profile?.phone ?? "",
+    country: profile?.country ?? "",
     city: profile?.city ?? "",
     education: profile?.education ?? "",
     experienceLevel: profile?.experienceLevel ?? "",
     targetRole: profile?.targetRole ?? "",
+    industry: profile?.industry ?? "",
+    mentorMode: profile?.mentorMode ?? "",
+    mentorLanguage: profile?.mentorLanguage ?? "",
     skills: stringList(profile?.skills),
     linkedinUrl: profile?.linkedinUrl ?? "",
     githubUrl: profile?.githubUrl ?? "",

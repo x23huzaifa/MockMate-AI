@@ -1,18 +1,17 @@
 /**
- * Profile dashboard (/profile, 2026-12-15).
+ * Dashboard home (/dashboard) and My Profile (/profile), 2026-12-20.
  *
- * Login lands here. Everything shown comes from GET /api/v1/profile,
- * which aggregates the user's real rows (live interviews + results,
- * uploaded CVs, CV Builder documents, saved practice jobs, saved profile
- * details). Empty histories show empty states — never sample numbers.
- * The Overview tab is the dashboard home (2026-12-20): time greeting,
- * Up next, This week, Practise cards, Recent sessions and Resume row.
- * Other tabs: Saved Jobs, Profile Settings (desktop sidebar, mobile
- * horizontal scroll). History and Resume became their own pages on
- * 2026-12-20 (/history, /resume); the old ?tab=interviews / ?tab=cvs
- * links redirect there. The Settings tab embeds
- * the existing Settings page (change password / delete account) under
- * the profile-details form, so /settings keeps working too.
+ * Login lands on /dashboard: greeting, Up next, This week, Practise
+ * cards, Recent sessions and the Resume row. /profile is the My
+ * Profile page with left-side sections — Your details, Job search
+ * goals, Mentor, Saved Jobs, Account (no Plan/credits, no Billing).
+ * Everything comes from GET /api/v1/profile, aggregated from the
+ * user's real rows; empty histories show empty states, never sample
+ * numbers. Old links keep working: /profile?tab=jobs|settings map to
+ * the Saved Jobs / Account sections, ?tab=interviews → /history,
+ * ?tab=cvs → /resume, ?tab=overview → /dashboard. The Account section
+ * embeds the existing Settings page (change password / delete
+ * account), so /settings keeps working too.
  */
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
@@ -32,12 +31,14 @@ import { useTheme } from "./theme";
 import Settings from "./Settings";
 import "./Profile.css";
 
-type Tab = "overview" | "jobs" | "settings";
+type Section = "details" | "goals" | "mentor" | "jobs" | "account";
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "overview", label: "Overview" },
+const SECTIONS: Array<{ id: Section; label: string }> = [
+  { id: "details", label: "Your details" },
+  { id: "goals", label: "Job search goals" },
+  { id: "mentor", label: "Mentor" },
   { id: "jobs", label: "Saved Jobs" },
-  { id: "settings", label: "Profile Settings" },
+  { id: "account", label: "Account" },
 ];
 
 interface ProfileDetails {
@@ -49,10 +50,14 @@ interface ProfileDetails {
   role: string;
   memberSince: string | null;
   phone: string;
+  country: string;
   city: string;
   education: string;
   experienceLevel: string;
   targetRole: string;
+  industry: string;
+  mentorMode: string;
+  mentorLanguage: string;
   displayTargetRole: string;
   skills: string[];
   linkedinUrl: string;
@@ -88,10 +93,14 @@ function formFromProfile(p: ProfileDetails) {
     firstName: p.firstName,
     lastName: p.lastName,
     phone: p.phone,
+    country: p.country,
     city: p.city,
     education: p.education,
     experienceLevel: p.experienceLevel,
     targetRole: p.targetRole,
+    industry: p.industry,
+    mentorMode: p.mentorMode || "coach",
+    mentorLanguage: p.mentorLanguage || "english",
     skills: p.skills.join(", "),
     linkedinUrl: p.linkedinUrl,
     githubUrl: p.githubUrl,
@@ -103,15 +112,21 @@ function errorText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
-export default function Profile() {
+export default function Profile({ view = "dashboard" }: { view?: "dashboard" | "profile" }) {
   const { logout, refresh } = useAuth();
   const { theme, setTheme } = useTheme();
   const [params, setParams] = useSearchParams();
   const tabParam = params.get("tab");
-  const tab: Tab = TABS.some((t) => t.id === tabParam) ? (tabParam as Tab) : "overview";
-  // Old My Interviews / My CVs tabs are now their own pages.
+  const sectionParam = params.get("section");
+  // Old tab links map onto the new routes/sections.
   if (tabParam === "interviews") return <Navigate to="/history" replace />;
   if (tabParam === "cvs") return <Navigate to="/resume" replace />;
+  if (view === "profile" && tabParam === "overview") return <Navigate to="/dashboard" replace />;
+  const legacySection: Section | null =
+    tabParam === "jobs" ? "jobs" : tabParam === "settings" ? "account" : null;
+  const section: Section = SECTIONS.some((s) => s.id === sectionParam)
+    ? (sectionParam as Section)
+    : legacySection ?? "details";
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -140,8 +155,8 @@ export default function Profile() {
     void load();
   }, [load]);
 
-  function goTab(next: Tab) {
-    setParams(next === "overview" ? {} : { tab: next });
+  function goSection(next: Section) {
+    setParams(next === "details" ? {} : { section: next });
   }
 
   async function run(key: string, action: () => Promise<void>, ok?: string) {
@@ -162,19 +177,25 @@ export default function Profile() {
 
   return (
     <div className="mm-profile">
-      <div className={`mm-profile-layout${tab === "overview" ? " is-home" : ""}`}>
-        {tab !== "overview" && (
-        <nav className="mm-profile-tabs" role="tablist" aria-label="Profile sections">
-          {TABS.map((t) => (
+      {view === "profile" && (
+        <div className="mm-page-head mm-myprofile-head">
+          <h1>My Profile</h1>
+          <p>Your details, job search goals and how Sara coaches you.</p>
+        </div>
+      )}
+      <div className={`mm-profile-layout${view === "dashboard" ? " is-home" : ""}`}>
+        {view === "profile" && (
+        <nav className="mm-profile-tabs" role="tablist" aria-label="My Profile sections">
+          {SECTIONS.map((s) => (
             <button
-              key={t.id}
+              key={s.id}
               type="button"
               role="tab"
-              aria-selected={tab === t.id}
+              aria-selected={section === s.id}
               className="mm-profile-tab"
-              onClick={() => goTab(t.id)}
+              onClick={() => goSection(s.id)}
             >
-              {t.label}
+              {s.label}
             </button>
           ))}
         </nav>
@@ -207,28 +228,25 @@ export default function Profile() {
                 update, the database migration may still need to run on this computer.
               </p>
             </section>
+          ) : view === "dashboard" ? (
+            <Overview data={data} />
+          ) : section === "jobs" ? (
+            <Jobs data={data} busy={busy} run={run} load={load} askConfirm={setConfirm} />
           ) : (
-            <>
-              {tab === "overview" && <Overview data={data} />}
-              {tab === "jobs" && (
-                <Jobs data={data} busy={busy} run={run} load={load} askConfirm={setConfirm} />
-              )}
-              {tab === "settings" && (
-                <ProfileSettings
-                  data={data}
-                  busy={busy}
-                  run={run}
-                  setData={setData}
-                  refreshAuth={refresh}
-                  theme={theme}
-                  setTheme={setTheme}
-                  onLogout={async () => {
-                    // logout() itself lands on "/" (see lib/auth.tsx).
-                    await logout();
-                  }}
-                />
-              )}
-            </>
+            <ProfileSettings
+              section={section}
+              data={data}
+              busy={busy}
+              run={run}
+              setData={setData}
+              refreshAuth={refresh}
+              theme={theme}
+              setTheme={setTheme}
+              onLogout={async () => {
+                // logout() itself lands on "/" (see lib/auth.tsx).
+                await logout();
+              }}
+            />
           )}
         </div>
       </div>
@@ -459,6 +477,9 @@ function Overview({ data }: { data: Dashboard }) {
   );
 }
 
+type RunFn = (key: string, action: () => Promise<void>, ok?: string) => Promise<void>;
+type ConfirmAsk = (c: { title: string; message: string; action: () => Promise<void> }) => void;
+
 function Jobs({
   data,
   busy,
@@ -638,7 +659,15 @@ function Jobs({
   );
 }
 
+const MENTOR_MODES = [
+  { id: "coach", label: "Sara Coach", text: "Easy words, coaching after every answer. The default way to practise." },
+  { id: "real", label: "Real Interview + English Check", text: "No hints during the interview; English mistakes listed at the end." },
+  { id: "teach", label: "Learn to Speak", text: "Interview speaking taught step by step, with model lines." },
+  { id: "friend", label: "Friend Chat", text: "Relaxed English conversation practice. No scores." },
+];
+
 function ProfileSettings({
+  section,
   data,
   busy,
   run,
@@ -648,6 +677,7 @@ function ProfileSettings({
   setTheme,
   onLogout,
 }: {
+  section: Exclude<Section, "jobs">;
   data: Dashboard;
   busy: string | null;
   run: RunFn;
@@ -668,49 +698,58 @@ function ProfileSettings({
   const set = (key: keyof typeof form) => (value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function save(body: Record<string, unknown>, ok: string) {
     await run(
       "save-profile",
       async () => {
         const updated = await api<Dashboard>("/api/v1/profile", {
           method: "PUT",
-          body: JSON.stringify({
-            ...form,
-            skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
-          }),
+          body: JSON.stringify(body),
         });
         setData(updated);
         setForm(formFromProfile(updated.profile));
         await refreshAuth();
       },
-      "Profile saved."
+      ok
     );
   }
 
-  return (
-    <>
+  if (section === "details") {
+    return (
       <section className="mm-card mm-profile-card">
-        <h2>Profile details</h2>
+        <h2>Your details</h2>
         <p className="mm-profile-muted">
           Signed in as {p.email}
           {p.memberSince ? ` · Member since ${fmtDate(p.memberSince)}` : ""}. Email cannot be
           changed here.
         </p>
-        <form onSubmit={(e) => void onSubmit(e)} noValidate>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(
+              {
+                firstName: form.firstName,
+                lastName: form.lastName,
+                phone: form.phone,
+                country: form.country,
+                city: form.city,
+                education: form.education,
+                linkedinUrl: form.linkedinUrl,
+                githubUrl: form.githubUrl,
+                portfolioUrl: form.portfolioUrl,
+              },
+              "Details saved."
+            );
+          }}
+          noValidate
+        >
           <div className="mm-profile-form-grid">
             <TextField id="profile-first" label="First name" value={form.firstName} onChange={set("firstName")} autoComplete="given-name" maxLength={80} />
             <TextField id="profile-last" label="Last name" value={form.lastName} onChange={set("lastName")} autoComplete="family-name" maxLength={80} />
             <TextField id="profile-phone" label="Phone" value={form.phone} onChange={set("phone")} type="tel" autoComplete="tel" maxLength={64} />
+            <TextField id="profile-country" label="Country" value={form.country} onChange={set("country")} autoComplete="country-name" maxLength={120} />
             <TextField id="profile-city" label="City" value={form.city} onChange={set("city")} autoComplete="address-level2" maxLength={120} />
             <TextField id="profile-education" label="Education" value={form.education} onChange={set("education")} maxLength={255} />
-            <TextField id="profile-experience" label="Experience level" value={form.experienceLevel} onChange={set("experienceLevel")} maxLength={64} />
-            <div className="is-wide">
-              <TextField id="profile-role" label="Target job role" value={form.targetRole} onChange={set("targetRole")} maxLength={255} />
-            </div>
-            <div className="is-wide">
-              <TextField id="profile-skills" label="Skills (comma separated)" value={form.skills} onChange={set("skills")} />
-            </div>
             <TextField id="profile-linkedin" label="LinkedIn link" value={form.linkedinUrl} onChange={set("linkedinUrl")} type="url" maxLength={512} />
             <TextField id="profile-github" label="GitHub link" value={form.githubUrl} onChange={set("githubUrl")} type="url" maxLength={512} />
             <div className="is-wide">
@@ -719,14 +758,122 @@ function ProfileSettings({
           </div>
           <div className="mm-profile-actions">
             <button type="submit" className="mm-btn" disabled={busy !== null}>
-              {busy === "save-profile" ? "Saving…" : "Save profile"}
+              {busy === "save-profile" ? "Saving…" : "Save details"}
             </button>
           </div>
         </form>
       </section>
+    );
+  }
 
+  if (section === "goals") {
+    return (
       <section className="mm-card mm-profile-card">
-        <h2>Preferences</h2>
+        <h2>Job search goals</h2>
+        <p className="mm-profile-muted">
+          The role you are preparing for. Sara and your saved-job match use these.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(
+              {
+                targetRole: form.targetRole,
+                experienceLevel: form.experienceLevel,
+                industry: form.industry,
+                skills: form.skills.split(",").map((s) => s.trim()).filter(Boolean),
+              },
+              "Goals saved."
+            );
+          }}
+          noValidate
+        >
+          <div className="mm-profile-form-grid">
+            <div className="is-wide">
+              <TextField id="profile-role" label="Target job role" value={form.targetRole} onChange={set("targetRole")} maxLength={255} />
+            </div>
+            <TextField id="profile-experience" label="Seniority / experience level" value={form.experienceLevel} onChange={set("experienceLevel")} maxLength={64} />
+            <TextField id="profile-industry" label="Industry" value={form.industry} onChange={set("industry")} maxLength={255} />
+            <div className="is-wide">
+              <TextField id="profile-skills" label="Skills (comma separated)" value={form.skills} onChange={set("skills")} />
+            </div>
+          </div>
+          <div className="mm-profile-actions">
+            <button type="submit" className="mm-btn" disabled={busy !== null}>
+              {busy === "save-profile" ? "Saving…" : "Save goals"}
+            </button>
+          </div>
+        </form>
+      </section>
+    );
+  }
+
+  if (section === "mentor") {
+    return (
+      <section className="mm-card mm-profile-card">
+        <h2>Mentor</h2>
+        <p className="mm-profile-muted">
+          Sara is your AI mentor. Choose her default mode and reply language — the Practice
+          page starts with these.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(
+              { mentorMode: form.mentorMode, mentorLanguage: form.mentorLanguage },
+              "Mentor preference saved."
+            );
+          }}
+          noValidate
+        >
+          <div className="mm-mentor-grid" role="radiogroup" aria-label="Sara mode">
+            {MENTOR_MODES.map((mode) => (
+              <label
+                key={mode.id}
+                className={`mm-mentor-card${form.mentorMode === mode.id ? " is-selected" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="mentor-mode"
+                  value={mode.id}
+                  checked={form.mentorMode === mode.id}
+                  onChange={() => set("mentorMode")(mode.id)}
+                />
+                <strong>{mode.label}</strong>
+                <span>{mode.text}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mm-lang-row">
+            <label htmlFor="mentor-language">Sara replies in</label>
+            <select
+              id="mentor-language"
+              value={form.mentorLanguage}
+              onChange={(e) => set("mentorLanguage")(e.target.value)}
+            >
+              <option value="english">English</option>
+              <option value="roman-urdu">Roman Urdu</option>
+              <option value="mix">English + Roman Urdu mix</option>
+            </select>
+          </div>
+          <div className="mm-profile-actions">
+            <button type="submit" className="mm-btn" disabled={busy !== null}>
+              {busy === "save-profile" ? "Saving…" : "Save mentor"}
+            </button>
+          </div>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <section className="mm-card mm-profile-card">
+        <h2>Account</h2>
+        <p className="mm-profile-muted">
+          Signed in as {p.email}
+          {p.memberSince ? ` · Member since ${fmtDate(p.memberSince)}` : ""}.
+        </p>
         <div className="mm-profile-switch">
           <div>
             <strong>Dark theme</strong>
@@ -781,7 +928,7 @@ function ProfileSettings({
             disabled={busy !== null}
             onClick={() => void run("logout", onLogout)}
           >
-            Log out
+            Logout
           </button>
         </div>
       </section>

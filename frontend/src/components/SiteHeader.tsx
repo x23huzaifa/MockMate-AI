@@ -30,7 +30,6 @@ export default function SiteHeader({
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
-  const profileTab = new URLSearchParams(location.search).get("tab");
   const appLinkClass = (active: boolean) =>
     `mm-app-link${active ? " is-active" : ""}`;
   return (
@@ -41,7 +40,7 @@ export default function SiteHeader({
           <Wordmark />
         </span>
       ) : (
-        <BrandLogo to={user ? "/profile" : "/"} onClick={onBrandClick} />
+        <BrandLogo to={user ? "/dashboard" : "/"} onClick={onBrandClick} />
       )}
       {!user && landing && (
         <nav className="mm-nav" aria-label="Landing sections">
@@ -63,9 +62,9 @@ export default function SiteHeader({
       {user && !hideAccount && (
         <nav className="mm-app-nav" aria-label="App">
           <Link
-            to="/profile"
-            className={appLinkClass(location.pathname === "/profile" && !profileTab)}
-            aria-current={location.pathname === "/profile" && !profileTab ? "page" : undefined}
+            to="/dashboard"
+            className={appLinkClass(location.pathname === "/dashboard")}
+            aria-current={location.pathname === "/dashboard" ? "page" : undefined}
           >
             Home
           </Link>

@@ -20,6 +20,7 @@ import "./Profile.css";
 import "./AppPages.css";
 
 interface PracticeData {
+  profile: { mentorMode: string; mentorLanguage: string };
   interviews: ProfileInterview[];
   savedJobs: SavedJob[];
 }
@@ -42,7 +43,12 @@ export default function Practice() {
 
   const load = useCallback(async () => {
     try {
-      setData(await api<PracticeData>("/api/v1/profile"));
+      const loaded = await api<PracticeData>("/api/v1/profile");
+      setData(loaded);
+      // Mentor preference (My Profile) is the Practice page default.
+      if (["english", "roman-urdu", "mix"].includes(loaded.profile?.mentorLanguage)) {
+        setLanguage(loaded.profile.mentorLanguage);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your practice data.");
     }
@@ -63,7 +69,12 @@ export default function Practice() {
   function startJobInterview(job: SavedJob) {
     const params = new URLSearchParams();
     params.set("role", job.title.slice(0, 80));
-    params.set("mode", "coach");
+    params.set(
+      "mode",
+      ["coach", "real", "teach", "friend"].includes(data?.profile?.mentorMode ?? "")
+        ? (data?.profile?.mentorMode as string)
+        : "coach"
+    );
     params.set("job", String(job.id));
     params.set(
       "focus",

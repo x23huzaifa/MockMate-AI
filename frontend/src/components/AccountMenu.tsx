@@ -1,13 +1,10 @@
 /**
- * Account menu (2026-11-21 strip-down; name + small email added
- * inside the menu 2026-12-15).
- *
- * The user asked for every extra removed after login. A wide pill
- * button (same size as "Get started") with a person icon and the
- * user's first name opens a dropdown drawer below it: Profile
- * (/profile dashboard), Saved Jobs, Settings (/profile?tab=settings — profile
- * details, password, delete account) and Log out. After logging out
- * the user lands on the landing page (/), never the login page.
+ * Account drawer (2026-12-20): clicking the navbar profile/account
+ * button opens a drawer below it, like the reference interface, with
+ * only three options — My Profile (/profile), Support (/help) and
+ * Logout. No Billing (the user removed it; MockMate has no payment
+ * flow). Saved Jobs lives inside My Profile. After logging out the
+ * user lands on the landing page (/), never the login page.
  * Closes on outside click and Escape.
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -110,29 +107,18 @@ export default function AccountMenu({
             }}
             style={itemStyle}
           >
-            Profile
+            My Profile
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              navigate("/profile?tab=jobs");
+              navigate("/help");
             }}
             style={itemStyle}
           >
-            Saved Jobs
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              navigate("/profile?tab=settings");
-            }}
-            style={itemStyle}
-          >
-            Settings
+            Support
           </button>
           <button
             type="button"
@@ -144,7 +130,7 @@ export default function AccountMenu({
             }}
             style={itemStyle}
           >
-            Log out
+            Logout
           </button>
         </div>
       )}

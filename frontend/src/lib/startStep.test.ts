@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PROFILE_PATH, parseStartStep, safeNext, stepAction, stepHref, stepPath } from "./startStep";
+import { DASHBOARD_PATH, parseStartStep, safeNext, stepAction, stepHref, stepPath } from "./startStep";
 
 describe("landing steps (2026-11-29)", () => {
   it("parses only the three known steps", () => {
@@ -17,13 +17,13 @@ describe("landing steps (2026-11-29)", () => {
   it("safeNext keeps in-app paths and rejects everything else", () => {
     expect(safeNext("/live-interview?step=next")).toBe("/live-interview?step=next");
     expect(safeNext("/cv-builder")).toBe("/cv-builder");
-    expect(safeNext(null)).toBe(PROFILE_PATH);
-    expect(safeNext("")).toBe(PROFILE_PATH);
-    expect(safeNext("https://evil.example")).toBe(PROFILE_PATH);
-    expect(safeNext("//evil.example/x")).toBe(PROFILE_PATH);
-    expect(safeNext("/\\evil.example")).toBe(PROFILE_PATH);
-    expect(safeNext("javascript:alert(1)")).toBe(PROFILE_PATH);
-    expect(safeNext("/x\nSet-Cookie")).toBe(PROFILE_PATH);
+    expect(safeNext(null)).toBe(DASHBOARD_PATH);
+    expect(safeNext("")).toBe(DASHBOARD_PATH);
+    expect(safeNext("https://evil.example")).toBe(DASHBOARD_PATH);
+    expect(safeNext("//evil.example/x")).toBe(DASHBOARD_PATH);
+    expect(safeNext("/\\evil.example")).toBe(DASHBOARD_PATH);
+    expect(safeNext("javascript:alert(1)")).toBe(DASHBOARD_PATH);
+    expect(safeNext("/x\nSet-Cookie")).toBe(DASHBOARD_PATH);
   });
   it("what each step does with / without a ready CV", () => {
     expect(stepAction("upload", true)).toBe("pick-file");

@@ -36,6 +36,30 @@ describe("validateProfileInput", () => {
     });
   });
 
+  it("accepts country, industry and mentor preference (My Profile)", () => {
+    expect(
+      validateProfileInput({
+        country: "Pakistan",
+        industry: "Software",
+        mentorMode: "teach",
+        mentorLanguage: "roman-urdu",
+      })
+    ).toEqual({
+      value: {
+        country: "Pakistan",
+        industry: "Software",
+        mentorMode: "teach",
+        mentorLanguage: "roman-urdu",
+      },
+    });
+    expect(validateProfileInput({ mentorMode: "billing" })).toEqual({
+      error: "Mentor mode must be coach, real, teach or friend.",
+    });
+    expect(validateProfileInput({ mentorLanguage: "french" })).toEqual({
+      error: "Mentor language must be english, roman-urdu or mix.",
+    });
+  });
+
   it("rejects empty first name, bad links and empty updates", () => {
     expect(validateProfileInput({ firstName: " " })).toEqual({
       error: "First name is required.",

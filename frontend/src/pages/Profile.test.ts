@@ -5,6 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import headerSource from "../components/SiteHeader.tsx?raw";
+import accountMenuSource from "../components/AccountMenu.tsx?raw";
+import appSource from "../App.tsx?raw";
 import profileSource from "./Profile.tsx?raw";
 
 describe("dashboard home design", () => {
@@ -33,5 +35,33 @@ describe("dashboard home design", () => {
     expect(profileSource).not.toContain("Cover letters");
     expect(profileSource).not.toContain("Trivia");
     expect(profileSource).not.toContain("minutes left");
+  });
+});
+
+describe("profile drawer, My Profile and /dashboard (2026-12-20)", () => {
+  it("drawer has only My Profile, Support and Logout — no Billing", () => {
+    expect(accountMenuSource).toContain("My Profile");
+    expect(accountMenuSource).toContain("Support");
+    expect(accountMenuSource).toContain("Logout");
+    expect(accountMenuSource).toContain('navigate("/profile")');
+    expect(accountMenuSource).toContain('navigate("/help")');
+    const menuBody = accountMenuSource.slice(accountMenuSource.indexOf('role="menu"'));
+    expect(menuBody).not.toContain("Billing");
+    expect(menuBody).not.toContain("Saved Jobs");
+    expect(menuBody).not.toContain("Settings");
+  });
+
+  it("login lands on /dashboard and /profile is My Profile", () => {
+    expect(appSource).toContain('path="/dashboard" element={<Profile view="dashboard" />}');
+    expect(appSource).toContain('path="/profile" element={<Profile view="profile" />}');
+    expect(headerSource).toContain('to="/dashboard"');
+  });
+
+  it("My Profile sections have no Plan and credits", () => {
+    for (const label of ["Your details", "Job search goals", "Mentor", "Saved Jobs", "Account"]) {
+      expect(profileSource).toContain(label);
+    }
+    expect(profileSource).not.toContain("Plan and credits");
+    expect(profileSource).not.toContain("Billing");
   });
 });

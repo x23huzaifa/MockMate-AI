@@ -146,7 +146,7 @@ function Stars({ n }: { n: number }) {
 export default function Landing() {
   const { user, loading } = useAuth();
   const [tab, setTab] = useState(TABS[0].id);
-  if (!loading && user) return <Navigate to="/profile" replace />;
+  if (!loading && user) return <Navigate to="/dashboard" replace />;
   const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0];
   return (
     <div className="li-root mm-landing">

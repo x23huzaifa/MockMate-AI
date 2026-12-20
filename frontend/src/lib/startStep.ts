@@ -16,7 +16,9 @@ export type StartStep = "upload" | "talk" | "next";
 
 export const INTERVIEW_PATH = "/live-interview";
 
-/** After login the user lands on their profile dashboard (2026-12-15). */
+/** After login the user lands on the dashboard home (2026-12-20). */
+export const DASHBOARD_PATH = "/dashboard";
+/** My Profile page (drawer → My Profile). */
 export const PROFILE_PATH = "/profile";
 
 export function parseStartStep(raw: string | null | undefined): StartStep | null {
@@ -40,14 +42,14 @@ export function cvBuilderHref(signedIn: boolean): string {
 }
 
 /**
- * A same-site path from ?next=, or the profile dashboard (the default
+ * A same-site path from ?next=, or the dashboard home (the default
  * landing spot after login). Rejects absolute URLs, protocol-relative
  * "//host" and backslash tricks.
  */
 export function safeNext(raw: string | null | undefined): string {
-  if (!raw || typeof raw !== "string") return PROFILE_PATH;
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return PROFILE_PATH;
-  if (/[\u0000-\u001f]/.test(raw)) return PROFILE_PATH;
+  if (!raw || typeof raw !== "string") return DASHBOARD_PATH;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return DASHBOARD_PATH;
+  if (/[\u0000-\u001f]/.test(raw)) return DASHBOARD_PATH;
   return raw;
 }
 

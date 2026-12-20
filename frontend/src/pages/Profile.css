@@ -659,3 +659,59 @@
     padding: 16px;
   }
 }
+
+/* My Profile page (/profile, 2026-12-20): left-side sections
+ * Your details / Job search goals / Mentor / Saved Jobs / Account. */
+.mm-myprofile-head {
+  padding: 10px 2px 18px;
+}
+.mm-myprofile-head h1 {
+  margin: 0;
+  font-size: clamp(30px, 4.5vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-align: left;
+}
+.mm-myprofile-head p {
+  margin: 7px 0 0;
+  color: var(--li-muted);
+  font-size: 15px;
+}
+.mm-mentor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.mm-mentor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px;
+  border: 1px solid var(--li-line);
+  border-radius: 16px;
+  background: var(--li-field);
+  cursor: pointer;
+}
+.mm-mentor-card input {
+  accent-color: var(--mm-accent);
+  width: 18px;
+  height: 18px;
+}
+.mm-mentor-card strong {
+  font-size: 15px;
+}
+.mm-mentor-card span {
+  color: var(--li-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.mm-mentor-card.is-selected {
+  border-color: var(--mm-accent);
+  background: var(--mm-accent-soft);
+}
+@media (max-width: 620px) {
+  .mm-mentor-grid {
+    grid-template-columns: 1fr;
+  }
+}

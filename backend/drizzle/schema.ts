@@ -71,10 +71,16 @@ export const userProfiles = mysqlTable("user_profiles", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   phone: varchar("phone", { length: 64 }),
+  country: varchar("country", { length: 120 }),
   city: varchar("city", { length: 120 }),
   education: varchar("education", { length: 255 }),
   experienceLevel: varchar("experienceLevel", { length: 64 }),
   targetRole: varchar("targetRole", { length: 255 }),
+  industry: varchar("industry", { length: 255 }),
+  // Mentor preference (migration 0022): Sara's default mode + reply
+  // language, used as the Practice page defaults.
+  mentorMode: varchar("mentorMode", { length: 32 }),
+  mentorLanguage: varchar("mentorLanguage", { length: 32 }),
   skills: json("skills").$type<string[] | null>(),
   linkedinUrl: varchar("linkedinUrl", { length: 512 }),
   githubUrl: varchar("githubUrl", { length: 512 }),
