@@ -154,6 +154,13 @@
    "tag": "0022_my_profile",
    "version": "7",
    "when": 1796400000000
+  },
+  {
+   "breakpoints": true,
+   "idx": 22,
+   "tag": "0023_profile_completion",
+   "version": "7",
+   "when": 1796500000000
   }
  ],
  "version": "7"

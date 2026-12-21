@@ -77,10 +77,18 @@ export const userProfiles = mysqlTable("user_profiles", {
   experienceLevel: varchar("experienceLevel", { length: 64 }),
   targetRole: varchar("targetRole", { length: 255 }),
   industry: varchar("industry", { length: 255 }),
-  // Mentor preference (migration 0022): Sara's default mode + reply
-  // language, used as the Practice page defaults.
+  // Legacy Sara defaults (migration 0022). The Mentor section was
+  // removed from My Profile on 2026-12-21; saved values still seed the
+  // Practice page defaults (coach / English when never saved).
   mentorMode: varchar("mentorMode", { length: 32 }),
   mentorLanguage: varchar("mentorLanguage", { length: 32 }),
+  // Profile completion (migration 0023): current status/role is
+  // required (student / employed / freelancer / job-seeker); when
+  // employed, currentPost (which post) is required too. Current job
+  // title is optional.
+  currentStatus: varchar("currentStatus", { length: 32 }),
+  currentPost: varchar("currentPost", { length: 255 }),
+  currentJobTitle: varchar("currentJobTitle", { length: 255 }),
   skills: json("skills").$type<string[] | null>(),
   linkedinUrl: varchar("linkedinUrl", { length: 512 }),
   githubUrl: varchar("githubUrl", { length: 512 }),

@@ -661,7 +661,7 @@
 }
 
 /* My Profile page (/profile, 2026-12-20): left-side sections
- * Your details / Job search goals / Mentor / Saved Jobs / Account. */
+ * Your details / Job search goals / Saved Jobs / Account. */
 .mm-myprofile-head {
   padding: 10px 2px 18px;
 }
@@ -677,41 +677,31 @@
   color: var(--li-muted);
   font-size: 15px;
 }
-.mm-mentor-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0;
-}
-.mm-mentor-card {
+/* Profile-completion notification (2026-12-21): dashboard + My Profile,
+ * shown only while required fields are missing. */
+.mm-completion-banner {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 16px;
-  border: 1px solid var(--li-line);
-  border-radius: 16px;
-  background: var(--li-field);
-  cursor: pointer;
-}
-.mm-mentor-card input {
-  accent-color: var(--mm-accent);
-  width: 18px;
-  height: 18px;
-}
-.mm-mentor-card strong {
-  font-size: 15px;
-}
-.mm-mentor-card span {
-  color: var(--li-muted);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.mm-mentor-card.is-selected {
-  border-color: var(--mm-accent);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  border: 1px solid var(--mm-accent);
+  border-radius: 18px;
   background: var(--mm-accent-soft);
 }
-@media (max-width: 620px) {
-  .mm-mentor-grid {
-    grid-template-columns: 1fr;
-  }
+.mm-completion-banner strong {
+  font-size: 17px;
+}
+.mm-completion-banner p {
+  margin: 5px 0 0;
+  color: var(--li-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.mm-completion-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }

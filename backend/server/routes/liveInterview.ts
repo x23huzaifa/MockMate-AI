@@ -625,6 +625,7 @@ router.post(
           targetRole: targetRoleFromTitle(session.title),
           jobDescription: session.jobDescription,
           practiceFocus: session.practiceFocus,
+          candidateGoal: await store.loadCandidateGoal(userId),
           turns,
           phase,
           language,

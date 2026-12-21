@@ -14,11 +14,29 @@ import {
   chatMessages,
   cvs,
   liveInterviewResults,
+  userProfiles,
   type ChatConversation,
   type Cv,
   type LiveInterviewResult,
   type LiveInterviewResultJson,
 } from "../../drizzle/schema.js";
+
+import { candidateGoalLine } from "./profileCompletion.js";
+
+/** Sara's goal line from the user's saved My Profile fields ("" if none). */
+export async function loadCandidateGoal(userId: number): Promise<string> {
+  const rows = await db
+    .select()
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  const p = rows[0];
+  if (!p) return "";
+  return candidateGoalLine({
+    ...p,
+    skills: Array.isArray(p.skills) ? p.skills : [],
+  });
+}
 
 export async function findCv(id: number): Promise<Cv | null> {
   const rows = await db.select().from(cvs).where(eq(cvs.id, id)).limit(1);

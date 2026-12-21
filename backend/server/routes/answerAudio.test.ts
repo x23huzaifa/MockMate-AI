@@ -16,6 +16,7 @@ import type { Server } from "node:http";
 const sessions: Array<{ id: number; userId: number; title: string }> = [];
 
 vi.mock("../lib/liveInterviewStore.js", () => ({
+  loadCandidateGoal: async () => "",
   findSession: async (id: number) => sessions.find((s) => s.id === id) ?? null,
 }));
 

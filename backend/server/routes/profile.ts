@@ -42,6 +42,11 @@ import {
   targetRoleFromTitle,
 } from "../lib/liveInterview.js";
 import { resultJsonOf, summarizeResult } from "./liveInterview.js";
+import {
+  isCurrentStatus,
+  isExperienceLevel,
+  profileCompletion,
+} from "../lib/profileCompletion.js";
 
 const router = Router();
 
@@ -89,8 +94,9 @@ export interface ProfileDetailsInput {
   experienceLevel?: string | null;
   targetRole?: string | null;
   industry?: string | null;
-  mentorMode?: string | null;
-  mentorLanguage?: string | null;
+  currentStatus?: string | null;
+  currentPost?: string | null;
+  currentJobTitle?: string | null;
   skills?: string[];
   linkedinUrl?: string | null;
   githubUrl?: string | null;
@@ -106,6 +112,8 @@ const TEXT_LIMITS: Array<[keyof ProfileDetailsInput, number, string]> = [
   ["experienceLevel", 64, "Experience level"],
   ["targetRole", 255, "Target role"],
   ["industry", 255, "Industry"],
+  ["currentPost", 255, "Current post"],
+  ["currentJobTitle", 255, "Current job title"],
   ["linkedinUrl", 512, "LinkedIn link"],
   ["githubUrl", 512, "GitHub link"],
   ["portfolioUrl", 512, "Portfolio link"],
@@ -172,20 +180,18 @@ export function validateProfileInput(
     value.skills = skills;
   }
 
-  // Mentor preference: only Sara's real modes / reply languages.
-  const MENTOR_MODES = ["coach", "real", "teach", "friend"];
-  if (b.mentorMode !== undefined) {
-    if (b.mentorMode !== null && !MENTOR_MODES.includes(b.mentorMode as string)) {
-      return { error: "Mentor mode must be coach, real, teach or friend." };
+  // Dropdown fields (2026-12-21): only the listed options, never free
+  // text. Blank clears the field (profile becomes incomplete again).
+  if (b.currentStatus !== undefined) {
+    if (b.currentStatus !== null && b.currentStatus !== "" && !isCurrentStatus(b.currentStatus)) {
+      return { error: "Current status must be chosen from the list." };
     }
-    value.mentorMode = (b.mentorMode as string | null) || null;
+    value.currentStatus = (b.currentStatus as string | null) || null;
   }
-  const MENTOR_LANGUAGES = ["english", "roman-urdu", "mix"];
-  if (b.mentorLanguage !== undefined) {
-    if (b.mentorLanguage !== null && !MENTOR_LANGUAGES.includes(b.mentorLanguage as string)) {
-      return { error: "Mentor language must be english, roman-urdu or mix." };
+  if (value.experienceLevel) {
+    if (!isExperienceLevel(value.experienceLevel)) {
+      return { error: "Experience level must be chosen from the list." };
     }
-    value.mentorLanguage = (b.mentorLanguage as string | null) || null;
   }
 
   if (b.notificationsEnabled !== undefined) {
@@ -241,9 +247,24 @@ function publicDetails(
     experienceLevel: profile?.experienceLevel ?? "",
     targetRole: profile?.targetRole ?? "",
     industry: profile?.industry ?? "",
+    // Legacy Sara defaults for the Practice page (Mentor UI removed
+    // 2026-12-21; saved values still apply, coach/English otherwise).
     mentorMode: profile?.mentorMode ?? "",
     mentorLanguage: profile?.mentorLanguage ?? "",
+    currentStatus: profile?.currentStatus ?? "",
+    currentPost: profile?.currentPost ?? "",
+    currentJobTitle: profile?.currentJobTitle ?? "",
     skills: stringList(profile?.skills),
+    completion: profileCompletion({
+      country: profile?.country,
+      city: profile?.city,
+      education: profile?.education,
+      currentStatus: profile?.currentStatus,
+      currentPost: profile?.currentPost,
+      experienceLevel: profile?.experienceLevel,
+      industry: profile?.industry,
+      skills: stringList(profile?.skills),
+    }),
     linkedinUrl: profile?.linkedinUrl ?? "",
     githubUrl: profile?.githubUrl ?? "",
     portfolioUrl: profile?.portfolioUrl ?? "",

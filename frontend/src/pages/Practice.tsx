@@ -45,7 +45,8 @@ export default function Practice() {
     try {
       const loaded = await api<PracticeData>("/api/v1/profile");
       setData(loaded);
-      // Mentor preference (My Profile) is the Practice page default.
+      // Saved Sara language preference is the Practice page default
+      // (coach / English when never saved; Mentor UI removed 2026-12-21).
       if (["english", "roman-urdu", "mix"].includes(loaded.profile?.mentorLanguage)) {
         setLanguage(loaded.profile.mentorLanguage);
       }

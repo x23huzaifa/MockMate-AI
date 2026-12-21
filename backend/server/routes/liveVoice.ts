@@ -126,6 +126,8 @@ export interface CallContext {
   coachMode?: CoachMode;
   jobDescription?: string | null;
   practiceFocus?: string | null;
+  /** Saved My Profile goal line for Sara ("" = none saved). */
+  candidateGoal?: string;
   /** Job role picked on the start screen ("" = none). */
   targetRole?: string;
 }
@@ -138,6 +140,8 @@ export interface UpgradeDeps {
   isFinished?: typeof sessionFinished;
   /** Optional: saved turns, to resume a refreshed interview. */
   listTurns?: typeof store.listTurns;
+  /** Optional: saved My Profile goal line for Sara. */
+  loadCandidateGoal?: typeof store.loadCandidateGoal;
 }
 
 const realDeps: UpgradeDeps = {
@@ -146,6 +150,7 @@ const realDeps: UpgradeDeps = {
   findCv: ownedReadyCv,
   isFinished: sessionFinished,
   listTurns: store.listTurns,
+  loadCandidateGoal: store.loadCandidateGoal,
 };
 
 /**
@@ -190,7 +195,7 @@ export async function authorizeLiveUpgrade(
     .map((t) => `${t.role === "assistant" ? "Sara" : "Candidate"}: ${t.content.slice(0, 300)}`);
   return {
     ok: true,
-    value: { userId: user.id, sessionId, cv, priorLines, priorTurns: prior.length, coachMode: coachModeFromTitle(session.title), targetRole: targetRoleFromTitle(session.title), jobDescription: session.jobDescription, practiceFocus: session.practiceFocus },
+    value: { userId: user.id, sessionId, cv, priorLines, priorTurns: prior.length, coachMode: coachModeFromTitle(session.title), targetRole: targetRoleFromTitle(session.title), jobDescription: session.jobDescription, practiceFocus: session.practiceFocus, candidateGoal: deps.loadCandidateGoal ? await deps.loadCandidateGoal(user.id) : "" },
   };
 }
 
@@ -267,6 +272,7 @@ export function runLiveCall(
     targetRole: ctx.targetRole,
     jobDescription: ctx.jobDescription,
     practiceFocus: ctx.practiceFocus,
+    candidateGoal: ctx.candidateGoal,
   });
   const transcript = new TranscriptCollector();
   const vad: LiveVadMode = deps.vad ?? liveVadMode();

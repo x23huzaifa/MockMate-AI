@@ -4,7 +4,9 @@
  * Login lands on /dashboard: greeting, Up next, This week, Practise
  * cards, Recent sessions and the Resume row. /profile is the My
  * Profile page with left-side sections — Your details, Job search
- * goals, Mentor, Saved Jobs, Account (no Plan/credits, no Billing).
+ * goals, Saved Jobs, Account (Mentor removed 2026-12-21). While required profile fields are
+ * missing, the dashboard shows a completion notification with a
+ * button to /profile; it stops once the profile is complete.
  * Everything comes from GET /api/v1/profile, aggregated from the
  * user's real rows; empty histories show empty states, never sample
  * numbers. Old links keep working: /profile?tab=jobs|settings map to
@@ -31,12 +33,11 @@ import { useTheme } from "./theme";
 import Settings from "./Settings";
 import "./Profile.css";
 
-type Section = "details" | "goals" | "mentor" | "jobs" | "account";
+type Section = "details" | "goals" | "jobs" | "account";
 
 const SECTIONS: Array<{ id: Section; label: string }> = [
   { id: "details", label: "Your details" },
   { id: "goals", label: "Job search goals" },
-  { id: "mentor", label: "Mentor" },
   { id: "jobs", label: "Saved Jobs" },
   { id: "account", label: "Account" },
 ];
@@ -56,8 +57,10 @@ interface ProfileDetails {
   experienceLevel: string;
   targetRole: string;
   industry: string;
-  mentorMode: string;
-  mentorLanguage: string;
+  currentStatus: string;
+  currentPost: string;
+  currentJobTitle: string;
+  completion: { complete: boolean; missing: string[] };
   displayTargetRole: string;
   skills: string[];
   linkedinUrl: string;
@@ -99,8 +102,9 @@ function formFromProfile(p: ProfileDetails) {
     experienceLevel: p.experienceLevel,
     targetRole: p.targetRole,
     industry: p.industry,
-    mentorMode: p.mentorMode || "coach",
-    mentorLanguage: p.mentorLanguage || "english",
+    currentStatus: p.currentStatus,
+    currentPost: p.currentPost,
+    currentJobTitle: p.currentJobTitle,
     skills: p.skills.join(", "),
     linkedinUrl: p.linkedinUrl,
     githubUrl: p.githubUrl,
@@ -180,7 +184,7 @@ export default function Profile({ view = "dashboard" }: { view?: "dashboard" | "
       {view === "profile" && (
         <div className="mm-page-head mm-myprofile-head">
           <h1>My Profile</h1>
-          <p>Your details, job search goals and how Sara coaches you.</p>
+          <p>Your details and job search goals, so Sara knows your main goal.</p>
         </div>
       )}
       <div className={`mm-profile-layout${view === "dashboard" ? " is-home" : ""}`}>
@@ -202,6 +206,14 @@ export default function Profile({ view = "dashboard" }: { view?: "dashboard" | "
         )}
 
         <div className="mm-profile-main">
+          {view === "profile" && profile && !profile.completion.complete && (
+            <section className="mm-completion-banner" role="status">
+              <div>
+                <strong>Your profile is not complete yet</strong>
+                <p>Still needed: {profile.completion.missing.join(", ")}.</p>
+              </div>
+            </section>
+          )}
           {error && (
             <div role="alert" className="mm-alert mm-alert-error">
               {error}{" "}
@@ -265,6 +277,48 @@ export default function Profile({ view = "dashboard" }: { view?: "dashboard" | "
         onCancel={() => setConfirm(null)}
       />
     </div>
+  );
+}
+
+const COMPLETION_DISMISS_KEY = "mm-profile-completion-dismissed";
+
+/**
+ * Profile-completion notification (2026-12-21): shown after login /
+ * signup while required fields are missing, with a button to My
+ * Profile. Dismissing hides it for this browser session only — it
+ * returns on the next login while the profile is still incomplete,
+ * and never shows once the profile is complete.
+ */
+function CompletionBanner({ profile }: { profile: ProfileDetails }) {
+  const [dismissed, setDismissed] = useState(
+    () => sessionStorage.getItem(COMPLETION_DISMISS_KEY) === "1"
+  );
+  if (profile.completion.complete || dismissed) return null;
+  return (
+    <section className="mm-completion-banner" role="status" aria-label="Complete your profile">
+      <div>
+        <strong>Complete your profile first</strong>
+        <p>
+          Sara coaches you towards your main goal. Still needed:{" "}
+          {profile.completion.missing.join(", ")}.
+        </p>
+      </div>
+      <div className="mm-completion-actions">
+        <Link className="mm-btn" to="/profile">
+          Complete profile
+        </Link>
+        <button
+          type="button"
+          className="mm-btn mm-btn-ghost"
+          onClick={() => {
+            sessionStorage.setItem(COMPLETION_DISMISS_KEY, "1");
+            setDismissed(true);
+          }}
+        >
+          Later
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -339,6 +393,7 @@ function Overview({ data }: { data: Dashboard }) {
 
   return (
     <div className="mm-dash-home">
+      <CompletionBanner profile={profile} />
       <div className="mm-dash-greeting">
         <div>
           <h1>
@@ -659,12 +714,62 @@ function Jobs({
   );
 }
 
-const MENTOR_MODES = [
-  { id: "coach", label: "Sara Coach", text: "Easy words, coaching after every answer. The default way to practise." },
-  { id: "real", label: "Real Interview + English Check", text: "No hints during the interview; English mistakes listed at the end." },
-  { id: "teach", label: "Learn to Speak", text: "Interview speaking taught step by step, with model lines." },
-  { id: "friend", label: "Friend Chat", text: "Relaxed English conversation practice. No scores." },
+const CURRENT_STATUS_OPTIONS = [
+  { value: "student", label: "Student" },
+  { value: "employed", label: "Employed" },
+  { value: "intern", label: "Intern" },
+  { value: "freelancer", label: "Freelancer" },
+  { value: "job-seeker", label: "Job seeker" },
 ];
+
+const EXPERIENCE_OPTIONS = [
+  { value: "student-no-experience", label: "Student / no experience" },
+  { value: "internship", label: "Internship" },
+  { value: "remote-job", label: "Remote job" },
+  { value: "freelance", label: "Freelance" },
+  { value: "junior", label: "Junior" },
+  { value: "mid-level", label: "Mid-level" },
+  { value: "senior", label: "Senior" },
+  { value: "lead-manager", label: "Lead / Manager" },
+];
+
+function SelectField({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+}) {
+  // A legacy free-text value stays visible until a listed option is picked.
+  const legacy = value && !options.some((o) => o.value === value) ? value : null;
+  return (
+    <div className="mm-field">
+      <label className="mm-label" htmlFor={id}>
+        {label}
+      </label>
+      <select
+        id={id}
+        className="mm-input"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">Select…</option>
+        {legacy && <option value={legacy}>{legacy} (saved earlier)</option>}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 function ProfileSettings({
   section,
@@ -734,6 +839,9 @@ function ProfileSettings({
                 country: form.country,
                 city: form.city,
                 education: form.education,
+                currentStatus: form.currentStatus,
+                currentPost: form.currentPost,
+                currentJobTitle: form.currentJobTitle,
                 linkedinUrl: form.linkedinUrl,
                 githubUrl: form.githubUrl,
                 portfolioUrl: form.portfolioUrl,
@@ -746,14 +854,25 @@ function ProfileSettings({
           <div className="mm-profile-form-grid">
             <TextField id="profile-first" label="First name" value={form.firstName} onChange={set("firstName")} autoComplete="given-name" maxLength={80} />
             <TextField id="profile-last" label="Last name" value={form.lastName} onChange={set("lastName")} autoComplete="family-name" maxLength={80} />
-            <TextField id="profile-phone" label="Phone" value={form.phone} onChange={set("phone")} type="tel" autoComplete="tel" maxLength={64} />
-            <TextField id="profile-country" label="Country" value={form.country} onChange={set("country")} autoComplete="country-name" maxLength={120} />
-            <TextField id="profile-city" label="City" value={form.city} onChange={set("city")} autoComplete="address-level2" maxLength={120} />
-            <TextField id="profile-education" label="Education" value={form.education} onChange={set("education")} maxLength={255} />
-            <TextField id="profile-linkedin" label="LinkedIn link" value={form.linkedinUrl} onChange={set("linkedinUrl")} type="url" maxLength={512} />
-            <TextField id="profile-github" label="GitHub link" value={form.githubUrl} onChange={set("githubUrl")} type="url" maxLength={512} />
+            <TextField id="profile-phone" label="Phone (optional)" value={form.phone} onChange={set("phone")} type="tel" autoComplete="tel" maxLength={64} />
+            <TextField id="profile-country" label="Country (required)" value={form.country} onChange={set("country")} autoComplete="country-name" maxLength={120} />
+            <TextField id="profile-city" label="City (required)" value={form.city} onChange={set("city")} autoComplete="address-level2" maxLength={120} />
+            <TextField id="profile-education" label="Education (required)" value={form.education} onChange={set("education")} maxLength={255} />
+            <SelectField
+              id="profile-current-status"
+              label="Current status / role (required)"
+              value={form.currentStatus}
+              onChange={set("currentStatus")}
+              options={CURRENT_STATUS_OPTIONS}
+            />
+            {form.currentStatus === "employed" && (
+              <TextField id="profile-current-post" label="Current post (required)" value={form.currentPost} onChange={set("currentPost")} maxLength={255} />
+            )}
+            <TextField id="profile-current-job-title" label="Current job title (optional)" value={form.currentJobTitle} onChange={set("currentJobTitle")} maxLength={255} />
+            <TextField id="profile-linkedin" label="LinkedIn link (optional)" value={form.linkedinUrl} onChange={set("linkedinUrl")} type="url" maxLength={512} />
+            <TextField id="profile-github" label="GitHub link (optional)" value={form.githubUrl} onChange={set("githubUrl")} type="url" maxLength={512} />
             <div className="is-wide">
-              <TextField id="profile-portfolio" label="Portfolio link" value={form.portfolioUrl} onChange={set("portfolioUrl")} type="url" maxLength={512} />
+              <TextField id="profile-portfolio" label="Portfolio link (optional)" value={form.portfolioUrl} onChange={set("portfolioUrl")} type="url" maxLength={512} />
             </div>
           </div>
           <div className="mm-profile-actions">
@@ -771,7 +890,8 @@ function ProfileSettings({
       <section className="mm-card mm-profile-card">
         <h2>Job search goals</h2>
         <p className="mm-profile-muted">
-          The role you are preparing for. Sara and your saved-job match use these.
+          Your main goal, so Sara coaches and interviews you towards it.
+          Experience level, target industry and skills are required.
         </p>
         <form
           onSubmit={(e) => {
@@ -792,73 +912,21 @@ function ProfileSettings({
             <div className="is-wide">
               <TextField id="profile-role" label="Target job role" value={form.targetRole} onChange={set("targetRole")} maxLength={255} />
             </div>
-            <TextField id="profile-experience" label="Seniority / experience level" value={form.experienceLevel} onChange={set("experienceLevel")} maxLength={64} />
-            <TextField id="profile-industry" label="Industry" value={form.industry} onChange={set("industry")} maxLength={255} />
+            <SelectField
+              id="profile-experience"
+              label="Experience level (required)"
+              value={form.experienceLevel}
+              onChange={set("experienceLevel")}
+              options={EXPERIENCE_OPTIONS}
+            />
+            <TextField id="profile-industry" label="Target industry (required)" value={form.industry} onChange={set("industry")} maxLength={255} />
             <div className="is-wide">
-              <TextField id="profile-skills" label="Skills (comma separated)" value={form.skills} onChange={set("skills")} />
+              <TextField id="profile-skills" label="Skills (required, comma separated)" value={form.skills} onChange={set("skills")} />
             </div>
           </div>
           <div className="mm-profile-actions">
             <button type="submit" className="mm-btn" disabled={busy !== null}>
               {busy === "save-profile" ? "Saving…" : "Save goals"}
-            </button>
-          </div>
-        </form>
-      </section>
-    );
-  }
-
-  if (section === "mentor") {
-    return (
-      <section className="mm-card mm-profile-card">
-        <h2>Mentor</h2>
-        <p className="mm-profile-muted">
-          Sara is your AI mentor. Choose her default mode and reply language — the Practice
-          page starts with these.
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save(
-              { mentorMode: form.mentorMode, mentorLanguage: form.mentorLanguage },
-              "Mentor preference saved."
-            );
-          }}
-          noValidate
-        >
-          <div className="mm-mentor-grid" role="radiogroup" aria-label="Sara mode">
-            {MENTOR_MODES.map((mode) => (
-              <label
-                key={mode.id}
-                className={`mm-mentor-card${form.mentorMode === mode.id ? " is-selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="mentor-mode"
-                  value={mode.id}
-                  checked={form.mentorMode === mode.id}
-                  onChange={() => set("mentorMode")(mode.id)}
-                />
-                <strong>{mode.label}</strong>
-                <span>{mode.text}</span>
-              </label>
-            ))}
-          </div>
-          <div className="mm-lang-row">
-            <label htmlFor="mentor-language">Sara replies in</label>
-            <select
-              id="mentor-language"
-              value={form.mentorLanguage}
-              onChange={(e) => set("mentorLanguage")(e.target.value)}
-            >
-              <option value="english">English</option>
-              <option value="roman-urdu">Roman Urdu</option>
-              <option value="mix">English + Roman Urdu mix</option>
-            </select>
-          </div>
-          <div className="mm-profile-actions">
-            <button type="submit" className="mm-btn" disabled={busy !== null}>
-              {busy === "save-profile" ? "Saving…" : "Save mentor"}
             </button>
           </div>
         </form>

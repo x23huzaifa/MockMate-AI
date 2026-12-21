@@ -440,6 +440,8 @@ interface InterviewContext {
   jobDescription?: string | null;
   /** Practice-page focus (e.g. "Screening interview", language preference). */
   practiceFocus?: string | null;
+  /** Saved My Profile goal line (status, industry, skills…), if any. */
+  candidateGoal?: string;
 }
 
 function interviewContext(c: InterviewContext): string {
@@ -448,6 +450,9 @@ function interviewContext(c: InterviewContext): string {
     c.cvMatrix ? dataBlock("CANDIDATE CV", c.cvMatrix) : "No CV details were extracted.",
     `Topics to cover (ideas, not a script):\n${c.topics.map((t) => `- ${t}`).join("\n")}`,
     `Silent rubric (never mention it):\n${SILENT_RUBRIC.map((r) => `- ${r}`).join("\n")}`,
+    c.candidateGoal
+      ? `Candidate's saved profile goal (their own words from My Profile): ${c.candidateGoal}. Coach and question them towards this goal and pitch difficulty to their experience level; never read this line back to them.`
+      : "",
     coachModeInstruction(c.coachMode ?? "coach"),
     roleInstruction(c.targetRole, c.coachMode ?? "coach"),
     practiceFocusInstruction(c.practiceFocus, c.coachMode ?? "coach"),

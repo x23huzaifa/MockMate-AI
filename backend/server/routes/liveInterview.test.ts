@@ -21,6 +21,7 @@ const db = {
 };
 
 vi.mock("../lib/liveInterviewStore.js", () => ({
+  loadCandidateGoal: async () => "",
   findCv: async (id: number) => db.cvs.find((c) => c.id === id) ?? null,
   createSession: async (userId: number, title: string) => {
     const id = db.nextSession++;

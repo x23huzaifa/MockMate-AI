@@ -58,10 +58,42 @@ describe("profile drawer, My Profile and /dashboard (2026-12-20)", () => {
   });
 
   it("My Profile sections have no Plan and credits", () => {
-    for (const label of ["Your details", "Job search goals", "Mentor", "Saved Jobs", "Account"]) {
+    for (const label of ["Your details", "Job search goals", "Saved Jobs", "Account"]) {
       expect(profileSource).toContain(label);
     }
     expect(profileSource).not.toContain("Plan and credits");
     expect(profileSource).not.toContain("Billing");
+  });
+});
+
+describe("profile completion (2026-12-21)", () => {
+  it("Mentor section is gone and completion banner links to /profile", () => {
+    expect(profileSource).not.toContain('label: "Mentor"');
+    expect(profileSource).not.toContain("mm-mentor");
+    expect(profileSource).toContain("Complete your profile first");
+    expect(profileSource).toContain('to="/profile"');
+    expect(profileSource).toContain("profile.completion.complete");
+  });
+
+  it("required fields, dropdowns and optional fields are labelled", () => {
+    for (const label of [
+      "Country (required)",
+      "City (required)",
+      "Education (required)",
+      "Current status / role (required)",
+      "Experience level (required)",
+      "Target industry (required)",
+      "Skills (required, comma separated)",
+      "Phone (optional)",
+      "LinkedIn link (optional)",
+      "GitHub link (optional)",
+      "Portfolio link (optional)",
+      "Current job title (optional)",
+    ]) {
+      expect(profileSource).toContain(label);
+    }
+    expect(profileSource).toContain("EXPERIENCE_OPTIONS");
+    expect(profileSource).toContain('"remote-job"');
+    expect(profileSource).toContain('"internship"');
   });
 });

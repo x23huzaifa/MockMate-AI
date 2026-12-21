@@ -36,27 +36,37 @@ describe("validateProfileInput", () => {
     });
   });
 
-  it("accepts country, industry and mentor preference (My Profile)", () => {
+  it("accepts country, industry and the completion fields (My Profile)", () => {
     expect(
       validateProfileInput({
         country: "Pakistan",
         industry: "Software",
-        mentorMode: "teach",
-        mentorLanguage: "roman-urdu",
+        currentStatus: "employed",
+        currentPost: "Frontend Developer",
+        currentJobTitle: "Junior Frontend Developer",
+        experienceLevel: "remote-job",
       })
     ).toEqual({
       value: {
         country: "Pakistan",
         industry: "Software",
-        mentorMode: "teach",
-        mentorLanguage: "roman-urdu",
+        currentStatus: "employed",
+        currentPost: "Frontend Developer",
+        currentJobTitle: "Junior Frontend Developer",
+        experienceLevel: "remote-job",
       },
     });
-    expect(validateProfileInput({ mentorMode: "billing" })).toEqual({
-      error: "Mentor mode must be coach, real, teach or friend.",
+    // Dropdown fields reject free text.
+    expect(validateProfileInput({ currentStatus: "boss" })).toEqual({
+      error: "Current status must be chosen from the list.",
     });
-    expect(validateProfileInput({ mentorLanguage: "french" })).toEqual({
-      error: "Mentor language must be english, roman-urdu or mix.",
+    expect(validateProfileInput({ experienceLevel: "10 years" })).toEqual({
+      error: "Experience level must be chosen from the list.",
+    });
+    // Mentor section removed 2026-12-21: its fields are no longer
+    // accepted as updates.
+    expect(validateProfileInput({ mentorMode: "teach" })).toEqual({
+      error: "Nothing to update.",
     });
   });
 

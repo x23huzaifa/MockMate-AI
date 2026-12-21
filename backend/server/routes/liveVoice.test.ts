@@ -31,6 +31,7 @@ vi.mock("../lib/liveInterviewStore.js", () => ({
   },
   deleteTurn: async () => undefined,
   isSessionFinished: async (sid: number) => db.finished.includes(sid),
+  loadCandidateGoal: async () => "",
 }));
 
 vi.mock("../middleware/requireAuth.js", () => ({
