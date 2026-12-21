@@ -6,45 +6,66 @@
  */
 import { describe, expect, it } from "vitest";
 import practiceSource from "./Practice.tsx?raw";
+import setupSource from "./InterviewSetup.tsx?raw";
 import historySource from "./History.tsx?raw";
 import resumeSource from "./Resume.tsx?raw";
 import appSource from "../App.tsx?raw";
 import headerSource from "../components/SiteHeader.tsx?raw";
-import { PRACTICE_GROUPS, practicePathUrl } from "../lib/practicePaths";
+import { MAIN_MODES, PRACTICE_GROUPS, practicePathUrl } from "../lib/practicePaths";
 
 describe("practice page", () => {
-  it("has a job-ad box and a Built from job ads tab with real saved jobs", () => {
-    expect(practiceSource).toContain("Build from a job ad");
-    expect(practiceSource).toContain("Built from job ads");
-    expect(practiceSource).toContain("/api/v1/job-profiles");
-    expect(practiceSource).toContain("No job interviews yet");
+  it("has no job form on Practice; the form lives on the setup page", () => {
+    expect(practiceSource).not.toContain("Paste the job ad");
+    expect(practiceSource).not.toContain('htmlFor="setup-language"');
+    expect(practiceSource).not.toContain("/api/v1/job-profiles");
+    expect(setupSource).toContain("Build from a job ad");
+    expect(setupSource).toContain("Built from job ads");
+    expect(setupSource).toContain("/api/v1/job-profiles");
+    expect(setupSource).toContain("No job interviews yet");
+    expect(setupSource).toContain("Sara replies in");
+    expect(setupSource).toContain("Before you start");
+  });
+
+  it("Sara's four main modes are the top cards, each its own mode", () => {
+    expect(MAIN_MODES.map((m) => m.title)).toEqual([
+      "Coaching Mode",
+      "Real Interview",
+      "English Spoken and Communication",
+      "Friendly Talk",
+    ]);
+    expect(MAIN_MODES.map((m) => m.mode)).toEqual(["coach", "real", "teach", "friend"]);
+    expect(practiceSource).toContain("MAIN_MODES");
+    expect(practiceSource).toContain("Sara's main modes");
   });
 
   it("practice types are MockMate's own, from Sara's modes and CV interview", () => {
     const titles = PRACTICE_GROUPS.flatMap((g) => g.paths.map((p) => p.title));
-    expect(titles).toContain("Sara Coach Interview");
-    expect(titles).toContain("Real Interview + English Check");
-    expect(titles).toContain("Learn to Speak with Sara");
-    expect(titles).toContain("Friend Chat / English Practice");
+    // Main modes moved to the top cards; below sections stay.
+    expect(titles).not.toContain("Sara Coach Interview");
     expect(titles).toContain("CV Questions Practice");
+    expect(titles).toContain("Introduction Practice");
+    expect(PRACTICE_GROUPS.map((g) => g.title)).toEqual([
+      "MockMate practice types",
+      "Job role practice",
+      "Extra practice",
+    ]);
     // Not the reference site's path names.
     expect(titles.join(" ")).not.toContain("two-minute pitch");
     expect(titles.join(" ")).not.toContain("Screening interview practice");
     expect(titles.join(" ")).not.toContain("hiring manager");
   });
 
-  it("every card opens the live interview with mode and focus", () => {
-    for (const group of PRACTICE_GROUPS) {
-      for (const path of group.paths) {
-        const url = practicePathUrl(path, "english");
-        expect(url.startsWith("/live-interview?")).toBe(true);
-        expect(url).toContain(`mode=${path.mode}`);
-        expect(url).toContain("focus=");
-      }
+  it("every card opens the setup page with mode, title and focus", () => {
+    for (const path of [...MAIN_MODES, ...PRACTICE_GROUPS.flatMap((g) => g.paths)]) {
+      const url = practicePathUrl(path);
+      expect(url.startsWith("/interview-setup?")).toBe(true);
+      expect(url).toContain(`mode=${path.mode}`);
+      expect(url).toContain("title=");
+      expect(url).toContain("focus=");
     }
-    expect(practicePathUrl(PRACTICE_GROUPS[0].paths[0], "roman-urdu")).toContain(
-      "Roman+Urdu"
-    );
+    // Setup page then starts the live interview with the saved job.
+    expect(setupSource).toContain("/live-interview?");
+    expect(setupSource).toContain('next.set("job"');
   });
 });
 
@@ -72,6 +93,7 @@ describe("resume page", () => {
 describe("routes and menu", () => {
   it("practice, history and resume are real protected routes", () => {
     expect(appSource).toContain('path="/practice"');
+    expect(appSource).toContain('path="/interview-setup"');
     expect(appSource).toContain('path="/history"');
     expect(appSource).toContain('path="/resume"');
     expect(headerSource).toContain('to="/practice"');

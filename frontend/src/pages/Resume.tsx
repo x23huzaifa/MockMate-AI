@@ -15,6 +15,7 @@ import { importToCvBuilder, uploadCv } from "../lib/liveInterviewApi";
 import ConfirmModal from "../components/ConfirmModal";
 import { fmtDate } from "../components/DashboardRows";
 import type { BuilderCv, UploadedCv } from "../components/DashboardRows";
+import SaveNotice from "../components/SaveNotice";
 import "./Profile.css";
 import "./AppPages.css";
 
@@ -115,11 +116,7 @@ export default function Resume() {
             {error}
           </div>
         )}
-        {notice && (
-          <div role="status" className="mm-alert mm-alert-ok">
-            {notice}
-          </div>
-        )}
+        {notice && <SaveNotice message={notice} onDismiss={() => setNotice(null)} />}
 
         <div className="mm-resume-options">
           <article className="mm-resume-option">

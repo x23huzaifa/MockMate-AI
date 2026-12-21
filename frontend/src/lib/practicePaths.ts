@@ -1,12 +1,13 @@
 /**
  * Practice paths for the Practice page (2026-12-20).
  *
- * Grouped cards in the dashboard layout, but the practice types are
- * MockMate's own idea, built from its existing features: Sara's four
- * modes, CV-based questions, job-role practice and English practice.
- * Every card is a real MockMate session: it opens the Live Interview
- * with Sara in the named mode, with the role and focus prefilled and
- * saved with the session (backend practiceFocus, migration 0021).
+ * Sara's four main modes sit at the top of the Practice page as
+ * cards (2026-12-21); below them MockMate's own practice types,
+ * job-role practice and extra practice stay as they were.
+ * Every card opens the pre-interview setup page first (mode heading,
+ * disclaimer/requirements, job form, reply language), which then
+ * starts the Live Interview with the role and focus saved with the
+ * session (backend practiceFocus, migration 0021).
  * Minutes are a suggested session length, not a limit or a credit.
  */
 import type { CoachMode } from "./interviewExtras";
@@ -30,48 +31,57 @@ export interface PracticeGroup {
   paths: PracticePath[];
 }
 
+
+/**
+ * Sara's four main features (user's definition, 2026-12-20), shown
+ * as cards at the top of the Practice page. Each maps to its own
+ * backend mode/prompt: coach, real, teach, friend.
+ */
+export const MAIN_MODES: PracticePath[] = [
+  {
+    id: "coaching-mode",
+    title: "Coaching Mode",
+    text: "Sara interviews you from your CV and coaches you after every answer, in easy words.",
+    role: "",
+    focus: "Coach interview based on my CV",
+    mode: "coach",
+    minutes: 10,
+  },
+  {
+    id: "real-interview",
+    title: "Real Interview",
+    text: "No hints during the interview, like the real thing. Your English mistakes are listed with corrections at the end.",
+    role: "",
+    focus: "Real interview with English check",
+    mode: "real",
+    minutes: 15,
+  },
+  {
+    id: "english-spoken",
+    title: "English Spoken and Communication",
+    text: "A special category to improve your spoken English: Sara teaches you how to speak in an interview, step by step.",
+    role: "",
+    focus: "English spoken and communication practice",
+    mode: "teach",
+    minutes: 10,
+  },
+  {
+    id: "friendly-talk",
+    title: "Friendly Talk",
+    text: "A relaxed, friendly chat with Sara to build spoken English confidence. Gentle tips, no scores.",
+    role: "",
+    focus: "Friendly talk and English conversation practice",
+    mode: "friend",
+    minutes: 10,
+  },
+];
+
 export const PRACTICE_GROUPS: PracticeGroup[] = [
   {
     id: "core",
     title: "MockMate practice types",
-    text: "Sara's modes and MockMate's own interview types.",
+    text: "MockMate's own interview types, from your CV.",
     paths: [
-      {
-        id: "sara-coach-cv",
-        title: "Sara Coach Interview",
-        text: "MockMate's main practice: Sara interviews you from your CV and coaches you after every answer, in easy words.",
-        role: "",
-        focus: "Coach interview based on my CV",
-        mode: "coach",
-        minutes: 10,
-      },
-      {
-        id: "real-english-check",
-        title: "Real Interview + English Check",
-        text: "No hints during the interview, like the real thing. Your English mistakes are listed with corrections at the end.",
-        role: "",
-        focus: "Real interview with English check",
-        mode: "real",
-        minutes: 15,
-      },
-      {
-        id: "learn-to-speak",
-        title: "Learn to Speak with Sara",
-        text: "Sara teaches you how to speak in an interview, step by step, with model lines from your own CV.",
-        role: "",
-        focus: "Learn to speak in an interview",
-        mode: "teach",
-        minutes: 10,
-      },
-      {
-        id: "friend-chat",
-        title: "Friend Chat / English Practice",
-        text: "A relaxed chat with Sara to build spoken English confidence. Gentle tips, no scores.",
-        role: "",
-        focus: "English conversation practice",
-        mode: "friend",
-        minutes: 10,
-      },
       {
         id: "cv-questions",
         title: "CV Questions Practice",
@@ -207,17 +217,12 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
   },
 ];
 
-/** Interview URL for a path card, with the chosen reply language. */
-export function practicePathUrl(path: PracticePath, language: string): string {
+/** Setup-page URL for a card; reply language is chosen there. */
+export function practicePathUrl(path: PracticePath): string {
   const params = new URLSearchParams();
-  if (path.role) params.set("role", path.role);
   params.set("mode", path.mode);
-  const focus =
-    language === "roman-urdu"
-      ? `${path.focus}; reply in Roman Urdu`
-      : language === "mix"
-        ? `${path.focus}; mix English and Roman Urdu like me`
-        : path.focus;
-  params.set("focus", focus);
-  return `/live-interview?${params.toString()}`;
+  params.set("title", path.title);
+  if (path.role) params.set("role", path.role);
+  params.set("focus", path.focus);
+  return `/interview-setup?${params.toString()}`;
 }

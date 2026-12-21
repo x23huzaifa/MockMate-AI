@@ -15,7 +15,8 @@
  * /                    → public landing page (signed in → /dashboard)
  * /dashboard           → protected dashboard home (login lands here)
  * /profile             → protected My Profile page (drawer → My Profile)
- * /practice            → protected Practice page (job ad + MockMate types)
+ * /practice            → protected Practice page (Sara's 4 modes + types)
+ * /interview-setup     → protected pre-interview setup (disclaimer + job form)
  * /history             → protected History page (past sessions + filters)
  * /resume              → protected Resume page (upload / build / collection)
  * /login, /register    → auth
@@ -61,6 +62,7 @@ const Admin = lazy(() => import("./pages/Admin"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Practice = lazy(() => import("./pages/Practice"));
+const InterviewSetup = lazy(() => import("./pages/InterviewSetup"));
 const History = lazy(() => import("./pages/History"));
 const Resume = lazy(() => import("./pages/Resume"));
 const Help = lazy(() => import("./pages/Help"));
@@ -181,6 +183,7 @@ export default function App() {
           <Route path="/dashboard" element={<Profile view="dashboard" />} />
           <Route path="/profile" element={<Profile view="profile" />} />
           <Route path="/practice" element={<Practice />} />
+          <Route path="/interview-setup" element={<InterviewSetup />} />
           <Route path="/history" element={<History />} />
           <Route path="/resume" element={<Resume />} />
           <Route path="/cv-builder" element={<CvBuilder />} />

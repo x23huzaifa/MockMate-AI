@@ -31,6 +31,7 @@ import type {
 import TextField from "../components/TextField";
 import { useTheme } from "./theme";
 import Settings from "./Settings";
+import SaveNotice from "../components/SaveNotice";
 import "./Profile.css";
 
 type Section = "details" | "goals" | "jobs" | "account";
@@ -222,11 +223,7 @@ export default function Profile({ view = "dashboard" }: { view?: "dashboard" | "
               </button>
             </div>
           )}
-          {notice && (
-            <div role="status" className="mm-alert mm-alert-ok">
-              {notice}
-            </div>
-          )}
+          {notice && <SaveNotice message={notice} onDismiss={() => setNotice(null)} />}
 
           {loading && !data ? (
             <section className="mm-card mm-profile-card">
@@ -330,24 +327,24 @@ function greetingForHour(hour: number): string {
 
 const PRACTICE_CARDS = [
   {
-    title: "Sara Coach Interview",
+    title: "Coaching Mode",
     text: "Sara interviews you from your CV and coaches you after every answer, in easy words.",
-    url: "/live-interview?mode=coach&focus=Coach+interview+based+on+my+CV",
+    url: "/interview-setup?mode=coach&title=Coaching+Mode&focus=Coach+interview+based+on+my+CV",
   },
   {
-    title: "Real Interview + English Check",
+    title: "Real Interview",
     text: "No hints during the interview. Your English mistakes are listed with corrections at the end.",
-    url: "/live-interview?mode=real&focus=Real+interview+with+English+check",
+    url: "/interview-setup?mode=real&title=Real+Interview&focus=Real+interview+with+English+check",
   },
   {
-    title: "Learn to Speak with Sara",
-    text: "Interview speaking taught step by step, with model lines from your own CV.",
-    url: "/live-interview?mode=teach&focus=Learn+to+speak+in+an+interview",
+    title: "English Spoken and Communication",
+    text: "Improve your spoken English for interviews, step by step with Sara.",
+    url: "/interview-setup?mode=teach&title=English+Spoken+and+Communication&focus=English+spoken+and+communication+practice",
   },
   {
-    title: "Friend Chat / English Practice",
+    title: "Friendly Talk",
     text: "A relaxed chat with Sara to build spoken English confidence. No scores.",
-    url: "/live-interview?mode=friend&focus=English+conversation+practice",
+    url: "/interview-setup?mode=friend&title=Friendly+Talk&focus=Friendly+talk+and+English+conversation+practice",
   },
 ];
 
@@ -401,7 +398,10 @@ function Overview({ data }: { data: Dashboard }) {
           </h1>
           <p>Pick up where you left off, or try something new.</p>
         </div>
-        <Link className="mm-dash-job-btn" to="/practice">
+        <Link
+          className="mm-dash-job-btn"
+          to="/interview-setup?mode=coach&title=Practise+for+a+specific+job&focus=Interview+for+this+specific+job"
+        >
           + Practise for a specific job
         </Link>
       </div>

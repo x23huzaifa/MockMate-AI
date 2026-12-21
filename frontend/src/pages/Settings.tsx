@@ -10,6 +10,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import ConfirmModal from "../components/ConfirmModal";
 import PasswordField from "../components/PasswordField";
+import SaveNotice from "../components/SaveNotice";
 import { validateResetPassword } from "./ResetPassword";
 import "./Settings.css";
 
@@ -123,11 +124,7 @@ export default function Settings() {
             {pwError}
           </div>
         )}
-        {pwOk && (
-          <div role="status" className="mm-alert mm-alert-ok">
-            {pwOk}
-          </div>
-        )}
+        {pwOk && <SaveNotice message={pwOk} onDismiss={() => setPwOk(null)} />}
         <form onSubmit={onChangePassword} noValidate>
           <PasswordField
             id="settings-current"

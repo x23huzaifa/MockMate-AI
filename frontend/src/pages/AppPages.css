@@ -182,3 +182,17 @@ textarea.mm-input {
     grid-template-columns: 1fr;
   }
 }
+
+/* Pre-interview setup page (2026-12-21): disclaimer/requirements box. */
+.mm-setup-disclaimer h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+}
+.mm-setup-disclaimer ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--li-muted, inherit);
+  line-height: 1.5;
+}
