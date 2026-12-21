@@ -338,13 +338,8 @@ const PRACTICE_CARDS = [
   },
   {
     title: "English Spoken and Communication",
-    text: "Improve your spoken English for interviews, step by step with Sara.",
+    text: "A friendly chat with Sara to improve your spoken English and communication, with corrections as you talk.",
     url: "/interview-setup?mode=teach&title=English+Spoken+and+Communication&focus=English+spoken+and+communication+practice",
-  },
-  {
-    title: "Friendly Talk",
-    text: "A relaxed chat with Sara to build spoken English confidence. No scores.",
-    url: "/interview-setup?mode=friend&title=Friendly+Talk&focus=Friendly+talk+and+English+conversation+practice",
   },
 ];
 

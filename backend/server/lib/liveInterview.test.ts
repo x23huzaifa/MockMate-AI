@@ -428,8 +428,13 @@ describe("end results: job cards + skill tips (2026-11-22)", () => {
     expect(real).toContain("Required skills for this job");
     expect(real).toContain("No hints, no teaching");
     expect(real).toContain("TechNova");
-    // Teach/friend and no-setup sessions get nothing extra.
-    expect(sessionSetupInstruction(setup, "teach")).toBe("");
+    // English Spoken: level + topic guidance from the 0024 columns.
+    const english = sessionSetupInstruction(
+      { ...setup, positionLevel: "beginner", targetJob: "daily-life" },
+      "teach"
+    );
+    expect(english).toContain("BEGINNER");
+    expect(english).toContain("DAILY LIFE");
     expect(sessionSetupInstruction(setup, "friend")).toBe("");
     expect(sessionSetupInstruction(null, "coach")).toBe("");
     expect(parsePositionLevel("hr")).toBe("hr");

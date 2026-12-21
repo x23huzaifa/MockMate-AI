@@ -23,7 +23,7 @@ describe("Help page", () => {
     expect(html).toContain("Help &amp; FAQ");
     expect(HELP_QUESTIONS.length).toBeGreaterThanOrEqual(7);
     for (const q of HELP_QUESTIONS) expect(html).toContain(q.replace(/&/g, "&amp;"));
-    for (const s of ["Coach mode", "Real interview + English check", "Learn to speak", "Friend chat / English practice", "Voice only", "Text only", "Voice + text", "lock icon", "Google Gemini", "Past interviews", "never in Hindi letters"]) {
+    for (const s of ["Coach mode", "Real interview + English check", "English Spoken and Communication", "Voice only", "Text only", "Voice + text", "lock icon", "Google Gemini", "Past interviews", "never in Hindi letters"]) {
       expect(html).toContain(s);
     }
     expect(html).toContain("<details");

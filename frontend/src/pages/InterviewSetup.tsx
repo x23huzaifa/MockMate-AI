@@ -18,23 +18,30 @@
  *   right = requirements checklist (internet, microphone test,
  *   language confirmed). Start is enabled only when confirmed.
  *
- * English Spoken (teach) and Friendly Talk (friend) keep the earlier
- * setup behaviour unchanged — their forms will be discussed later:
- * disclaimer, job-ad box, "Sara replies in", saved jobs, then the
- * Live Interview.
+ * English Spoken and Communication (teach, 2026-12-21) has NO form:
+ * the card opens straight on a confirmation page (description,
+ * requirements, only Level + Topic choices), then Sara starts a
+ * friendly English session on the Live Interview page. Friendly Talk
+ * was removed as a separate mode — it lives inside English mode;
+ * old ?mode=friend links land here as English Spoken.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import {
+  ENGLISH_LEVELS,
+  ENGLISH_TOPICS,
   MODE_SETUP_STORAGE_KEY,
   POSITION_LEVELS,
   SESSION_LANGUAGES,
+  englishTopicLabel,
   parseCoachMode,
   positionLevelLabel,
   sessionLanguageLabel,
   type CoachMode,
+  type EnglishLevel,
+  type EnglishTopic,
   type ModeSetup,
   type PositionLevel,
   type SessionLanguage,
@@ -61,13 +68,15 @@ const MODE_HEADINGS: Record<CoachMode, { label: string; about: string; note: str
   },
   teach: {
     label: "English Spoken and Communication",
-    about: "A special category to improve your spoken English for interviews.",
-    note: "Sara teaches step by step, with model lines you can repeat and use in a real interview.",
+    about:
+      "A friendly chat with Sara to improve your spoken English and communication. No form, no interview pressure — just talk, and Sara corrects your sentences, verbs and words as you go.",
+    note: "Friendly talk, professional talk, any mood — Sara has no problem. Her job is only your English: wrong sentence, wrong verb or weak word, she shows the better line and you say it again.",
   },
+  // Removed as a separate mode (2026-12-21); old links parse to teach.
   friend: {
-    label: "Friendly Talk",
-    about: "A relaxed, friendly chat with Sara to build spoken English confidence.",
-    note: "No scores and no pressure — gentle tips only, like talking with a friend.",
+    label: "English Spoken and Communication",
+    about: "A friendly chat with Sara to improve your spoken English and communication.",
+    note: "Friendly talk now lives inside English Spoken and Communication.",
   },
 };
 
@@ -112,20 +121,17 @@ export default function InterviewSetup() {
   const cardTitle = (params.get("title") ?? "").slice(0, 80);
   const baseFocus = (params.get("focus") ?? "").slice(0, 120);
   const isModeFlow = mode === "coach" || mode === "real";
+  const isEnglish = mode === "teach";
 
   const [tab, setTab] = useState<Tab>("build");
   const [step, setStep] = useState<Step>("form");
-  const [language, setLanguage] = useState("english");
   const [data, setData] = useState<SetupData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  // Earlier setup form (teach / friend, unchanged).
-  const [title, setTitle] = useState((params.get("role") ?? "").slice(0, 80));
   const [company, setCompany] = useState("");
   const [description, setDescription] = useState("");
-  const [skills, setSkills] = useState("");
 
   // Coaching / Real Interview form.
   const [name, setName] = useState("");
@@ -150,6 +156,10 @@ export default function InterviewSetup() {
   const [micMessage, setMicMessage] = useState("");
   const [languageConfirmed, setLanguageConfirmed] = useState(false);
 
+  // English Spoken: only Level + Topic on the confirmation page.
+  const [englishLevel, setEnglishLevel] = useState<EnglishLevel | "">("");
+  const [englishTopic, setEnglishTopic] = useState<EnglishTopic | "">("");
+
   const load = useCallback(async () => {
     try {
       const loaded = await api<SetupData>("/api/v1/profile");
@@ -159,9 +169,6 @@ export default function InterviewSetup() {
         setName((prev) => prev || p.name || "");
         setProfileSkills(Array.isArray(p.skills) ? p.skills : []);
         setCurrentJobTitle((prev) => prev || p.currentJobTitle || "");
-        if (["english", "roman-urdu", "mix"].includes(p.mentorLanguage)) {
-          setLanguage(p.mentorLanguage);
-        }
         // Preselect the default ready CV, else the newest ready one.
         const ready = (loaded.uploadedCvs ?? []).filter((c) => c.status === "ready");
         const chosen =
@@ -190,55 +197,6 @@ export default function InterviewSetup() {
       window.removeEventListener("offline", onOffline);
     };
   }, []);
-
-  function focusWithLanguage(fallback: string): string {
-    const base = baseFocus || fallback;
-    if (language === "roman-urdu") return `${base}; reply in Roman Urdu`;
-    if (language === "mix") return `${base}; mix English and Roman Urdu like me`;
-    return base;
-  }
-
-  // ---- earlier flow (teach / friend) -------------------------------------
-
-  function startInterview(job?: SavedJob) {
-    const next = new URLSearchParams();
-    next.set("mode", mode);
-    const role = (job?.title ?? title).trim().slice(0, 80);
-    if (role) next.set("role", role);
-    if (job) next.set("job", String(job.id));
-    next.set(
-      "focus",
-      focusWithLanguage(job ? "Interview for this specific job" : `${heading.label} practice`)
-    );
-    navigate(`/live-interview?${next.toString()}`);
-  }
-
-  async function onStart(e: FormEvent) {
-    e.preventDefault();
-    // No job ad pasted: start straight away with mode + role + focus.
-    if (!title.trim() || !description.trim()) {
-      startInterview();
-      return;
-    }
-    setBusy("build");
-    setError(null);
-    setNotice(null);
-    try {
-      const created = await api<{ jobProfile: SavedJob }>("/api/v1/job-profiles", {
-        method: "POST",
-        body: JSON.stringify({
-          title: title.trim(),
-          company: company.trim() || null,
-          description: description.trim() || null,
-          requiredSkills: skills.split(",").map((s) => s.trim()).filter(Boolean),
-        }),
-      });
-      startInterview(created.jobProfile);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this job. Please try again.");
-      setBusy(null);
-    }
-  }
 
   async function deleteJob(job: SavedJob) {
     setBusy(`del-${job.id}`);
@@ -414,7 +372,45 @@ export default function InterviewSetup() {
     }
   }
 
-  const hasJobAd = title.trim().length > 0 && description.trim().length > 0;
+  // ---- English Spoken: confirmation page only, no form -------------------
+
+  const englishRequirementsMet =
+    online &&
+    languageConfirmed &&
+    (micState === "ok" || micState === "typing") &&
+    englishLevel !== "" &&
+    englishTopic !== "" &&
+    cvId !== null;
+
+  function startEnglishSession() {
+    if (!englishRequirementsMet || cvId === null || !englishLevel || !englishTopic) return;
+    const setup: ModeSetup = {
+      mode: "teach",
+      cvId,
+      cvName,
+      targetJob: englishTopic,
+      positionLevel: "junior",
+      language: "english",
+      englishLevel,
+      englishTopic,
+      skills: [],
+      currentJobTitle: "",
+      company: "",
+      jobDescription: "",
+      focus: `English Spoken and Communication — ${englishTopicLabel(englishTopic)}`,
+    };
+    try {
+      window.sessionStorage.setItem(MODE_SETUP_STORAGE_KEY, JSON.stringify(setup));
+    } catch {
+      /* storage blocked: Live Interview still opens in English mode */
+    }
+    const next = new URLSearchParams();
+    next.set("mode", "teach");
+    next.set("cv", String(cvId));
+    next.set("autostart", "1");
+    navigate(`/live-interview?${next.toString()}`);
+  }
+
   const agenda =
     mode === "coach"
       ? [
@@ -440,13 +436,11 @@ export default function InterviewSetup() {
           <h1>{cardTitle || heading.label}</h1>
           <p>
             {heading.about}
-            {isModeFlow
-              ? step === "form"
+            {isEnglish
+              ? " No form to fill — choose your level and topic, confirm the requirements, and Sara starts."
+              : step === "form"
                 ? " Fill this form first — then you will confirm the details before Sara starts."
-                : " Confirm the details and requirements — then Sara starts on the Live Interview page."
-              : title.trim()
-                ? ` This session is for the ${title.trim()} job. Mode: ${heading.label}.`
-                : ` Mode: ${heading.label}.`}
+                : " Confirm the details and requirements — then Sara starts on the Live Interview page."}
           </p>
         </div>
 
@@ -465,10 +459,17 @@ export default function InterviewSetup() {
               Sara is MockMate's AI interviewer for practice — this is not a real employer and
               nothing is sent to any company.
             </li>
-            <li>
-              Keep your CV ready: Sara asks from your CV
-              {mode === "real" ? ", the job description and the required skills" : ""}.
-            </li>
+            {isEnglish ? (
+              <li>
+                No CV questions and no job form in this mode — Sara just talks with you and
+                improves your English. Your saved CV only starts the session.
+              </li>
+            ) : (
+              <li>
+                Keep your CV ready: Sara asks from your CV
+                {mode === "real" ? ", the job description and the required skills" : ""}.
+              </li>
+            )}
             <li>
               You can answer by speaking or by typing. A quiet place and a working microphone
               help, but typing always works.
@@ -477,7 +478,176 @@ export default function InterviewSetup() {
           </ul>
         </section>
 
-        {isModeFlow && step === "confirm" ? (
+        {isEnglish ? (
+          <section className="mm-dash-card" aria-label="Confirm before you start">
+            <h2>Your English session — confirm before you start</h2>
+            <div className="mm-confirm-grid">
+              <div className="mm-confirm-left">
+                <h3>About this mode</h3>
+                <p className="mm-confirm-about">
+                  Sara will introduce the English Spoken and Communication mode, then talk
+                  with you like a friend — friendly or professional, any mood is fine. She
+                  asks questions, you answer in English, and she corrects you as you go:
+                  wrong sentence, wrong verb or tense, weak word — she shows the better
+                  line and you say it again. Stuck somewhere? She explains in Roman Urdu,
+                  then you practise it in English.
+                </p>
+                <div className="mm-jobad-grid">
+                  <div>
+                    <label className="mm-label" htmlFor="english-level">
+                      Your English level
+                    </label>
+                    <select
+                      id="english-level"
+                      className="mm-input"
+                      value={englishLevel}
+                      onChange={(e) => setEnglishLevel(e.target.value as EnglishLevel | "")}
+                    >
+                      <option value="">Choose level…</option>
+                      {ENGLISH_LEVELS.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mm-label" htmlFor="english-topic">
+                      Talk topic
+                    </label>
+                    <select
+                      id="english-topic"
+                      className="mm-input"
+                      value={englishTopic}
+                      onChange={(e) => setEnglishTopic(e.target.value as EnglishTopic | "")}
+                    >
+                      <option value="">Choose topic…</option>
+                      {ENGLISH_TOPICS.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <h3>Your role / agenda</h3>
+                <ul className="mm-confirm-agenda">
+                  <li>Answer Sara in English, in your own words — short answers are fine.</li>
+                  <li>When she corrects a line, say the better line again out loud.</li>
+                  <li>
+                    At the end you get your mistakes, weak areas and a small daily practice
+                    plan, saved to History.
+                  </li>
+                </ul>
+                {cvId === null && (
+                  <div className="mm-jobad-actions">
+                    <span className="mm-jobad-note">
+                      One saved CV is needed to start a session. Upload it once — Sara will
+                      not ask CV questions in this mode.
+                    </span>
+                    <button
+                      type="button"
+                      className="mm-btn mm-btn-ghost"
+                      disabled={busy !== null}
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      {busy === "cv-upload"
+                        ? `Uploading CV… ${uploadProgress ?? 0}%`
+                        : "Upload CV from your laptop"}
+                    </button>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      hidden
+                      onChange={(e) => void onCvFile(e.target.files?.[0])}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="mm-confirm-right">
+                <h3>Requirements</h3>
+                <ul className="mm-confirm-checks">
+                  <li className={online ? "is-ok" : "is-bad"}>
+                    <strong>{online ? "✓ Internet connected" : "✕ No internet connection"}</strong>
+                    <span>
+                      {online
+                        ? "Keep your internet connected during the whole session."
+                        : "Connect to the internet first — Sara needs it to talk with you."}
+                    </span>
+                  </li>
+                  <li className={micState === "ok" || micState === "typing" ? "is-ok" : ""}>
+                    <strong>
+                      {micState === "ok"
+                        ? "✓ Microphone tested"
+                        : micState === "typing"
+                          ? "✓ You will type your answers"
+                          : "Microphone test"}
+                    </strong>
+                    <span>
+                      {micMessage ||
+                        "Test your microphone so Sara can hear you. Typing always works too."}
+                    </span>
+                    <span className="mm-confirm-mic-actions">
+                      <button
+                        type="button"
+                        className="mm-profile-small-btn"
+                        disabled={micState === "testing" || busy !== null}
+                        onClick={() => void testMicrophone()}
+                      >
+                        {micState === "testing" ? "Testing…" : "Test microphone"}
+                      </button>
+                      {micState !== "typing" && (
+                        <button
+                          type="button"
+                          className="mm-profile-small-btn"
+                          disabled={busy !== null}
+                          onClick={() => {
+                            setMicState("typing");
+                            setMicMessage("No problem — you can type every answer in the chat box.");
+                          }}
+                        >
+                          I will type my answers
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                  <li className={languageConfirmed ? "is-ok" : ""}>
+                    <strong>
+                      {languageConfirmed ? "✓ Language confirmed" : "Confirm the language"}
+                    </strong>
+                    <label className="mm-confirm-lang">
+                      <input
+                        type="checkbox"
+                        checked={languageConfirmed}
+                        onChange={(e) => setLanguageConfirmed(e.target.checked)}
+                      />
+                      We will talk in English. If I get stuck, Sara explains in Roman Urdu.
+                    </label>
+                  </li>
+                </ul>
+                <div className="mm-jobad-actions">
+                  <button
+                    type="button"
+                    className="mm-btn"
+                    disabled={!englishRequirementsMet || busy !== null}
+                    onClick={startEnglishSession}
+                  >
+                    Start English session with Sara
+                  </button>
+                </div>
+                {!englishRequirementsMet && (
+                  <p className="mm-jobad-note">
+                    The start button opens when you choose a level and topic, the internet is
+                    connected, the microphone is tested (or you choose typing), and the
+                    language is confirmed.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : isModeFlow && step === "confirm" ? (
           <section className="mm-dash-card" aria-label="Confirm before you start">
             <h2>
               {mode === "coach" ? "Your coaching session" : "Your real interview"} — confirm
@@ -659,7 +829,7 @@ export default function InterviewSetup() {
                 className="mm-page-tab"
                 onClick={() => setTab("build")}
               >
-                {isModeFlow ? `${heading.label} form` : "Build from a job ad"}
+                {`${heading.label} form`}
               </button>
               <button
                 type="button"
@@ -691,7 +861,7 @@ export default function InterviewSetup() {
                     className="mm-dash-text-link"
                     onClick={() => setTab("build")}
                   >
-                    {isModeFlow ? `Open the ${heading.label} form →` : "Build from a job ad →"}
+                    {`Open the ${heading.label} form →`}
                   </button>
                 </div>
               ) : (
@@ -718,9 +888,9 @@ export default function InterviewSetup() {
                           type="button"
                           className="mm-profile-small-btn"
                           disabled={busy !== null}
-                          onClick={() => (isModeFlow ? useSavedJob(job) : startInterview(job))}
+                          onClick={() => useSavedJob(job)}
                         >
-                          {isModeFlow ? "Use this job" : "Start interview"}
+                          Use this job
                         </button>
                         <button
                           type="button"
@@ -735,7 +905,7 @@ export default function InterviewSetup() {
                   ))}
                 </ul>
               )
-            ) : isModeFlow ? (
+            ) : (
               <form onSubmit={onModeFormSubmit} noValidate>
                 <div className="mm-jobad-grid">
                   {mode === "coach" ? (
@@ -1013,90 +1183,6 @@ export default function InterviewSetup() {
                   <span className="mm-jobad-note">
                     Next you will confirm the session details and requirements, then Sara
                     starts on the Live Interview page.
-                  </span>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={(e) => void onStart(e)} noValidate>
-                <div className="mm-jobad-grid">
-                  <div>
-                    <label className="mm-label" htmlFor="setup-title">
-                      Job title
-                    </label>
-                    <input
-                      id="setup-title"
-                      className="mm-input"
-                      value={title}
-                      maxLength={120}
-                      placeholder="e.g. Frontend Developer"
-                      onChange={(e) => setTitle(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="mm-label" htmlFor="setup-company">
-                      Company (optional)
-                    </label>
-                    <input
-                      id="setup-company"
-                      className="mm-input"
-                      value={company}
-                      maxLength={255}
-                      placeholder="e.g. TechNova"
-                      onChange={(e) => setCompany(e.target.value)}
-                    />
-                  </div>
-                  <div className="mm-jobad-wide">
-                    <label className="mm-label" htmlFor="setup-description">
-                      Paste the job ad (optional)
-                    </label>
-                    <textarea
-                      id="setup-description"
-                      className="mm-input"
-                      value={description}
-                      maxLength={5000}
-                      placeholder="Paste the job description here. Sara will ask questions from this ad and your CV together."
-                      onChange={(e) => setDescription(e.target.value)}
-                    />
-                  </div>
-                  <div className="mm-jobad-wide">
-                    <label className="mm-label" htmlFor="setup-skills">
-                      Required skills (optional, comma separated)
-                    </label>
-                    <input
-                      id="setup-skills"
-                      className="mm-input"
-                      value={skills}
-                      placeholder="e.g. React, TypeScript, REST APIs"
-                      onChange={(e) => setSkills(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="mm-lang-row">
-                  <label htmlFor="setup-language">Sara replies in</label>
-                  <select
-                    id="setup-language"
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                  >
-                    <option value="english">English</option>
-                    <option value="roman-urdu">Roman Urdu</option>
-                    <option value="mix">English + Roman Urdu mix</option>
-                  </select>
-                </div>
-
-                <div className="mm-jobad-actions">
-                  <button type="submit" className="mm-btn" disabled={busy !== null}>
-                    {busy === "build"
-                      ? "Building…"
-                      : hasJobAd
-                        ? "Save job & start interview"
-                        : "Start interview"}
-                  </button>
-                  <span className="mm-jobad-note">
-                    {hasJobAd
-                      ? "The job is saved under “Built from job ads” so you can practise it again."
-                      : "No job ad? No problem — Sara will interview you from your CV in this mode."}
                   </span>
                 </div>
               </form>

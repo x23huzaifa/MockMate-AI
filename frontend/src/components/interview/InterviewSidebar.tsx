@@ -4,7 +4,7 @@
  * tip, which CV skills he has talked about, quick phrases and mic status.
  */
 import type { ChatLine } from "../../lib/liveInterview";
-import { COACH_MODES, type CoachMode } from "../../lib/interviewExtras";
+import { COACH_MODES, coachModeLabel, type CoachMode } from "../../lib/interviewExtras";
 import { QUICK_PHRASES, latestTip, questionCount, skillsTalkedAbout, tipPlaceholder } from "../../lib/interviewSidebar";
 
 interface Props {
@@ -31,15 +31,15 @@ export default function InterviewSidebar(p: Props) {
     <div className="mm-side">
       <section className="mm-side-card" aria-label="Session">
         <div className="mm-side-row">
-          <span className="mm-badge">{mode?.short ?? "Coach mode"}</span>
+          <span className="mm-badge">{mode?.short ?? coachModeLabel(p.coachMode) ?? "Coach mode"}</span>
           <span className="mm-side-clock" aria-label="Call time">{p.clock}</span>
         </div>
         {!isFriend && <p className="mm-side-role">{p.targetRole || "General interview (no role picked)"}</p>}
         <p className="mm-side-muted">
-          {isFriend ? "Friendly chat" : `${questionCount(p.chat)} question${questionCount(p.chat) === 1 ? "" : "s"} so far`}
+          {isFriend ? "Friendly Talk" : p.coachMode === "teach" ? "English practice" : `${questionCount(p.chat)} question${questionCount(p.chat) === 1 ? "" : "s"} so far`}
         </p>
         <button type="button" className="mm-btn mm-side-end" onClick={p.onEnd}>
-          {isFriend ? "End chat" : "End interview"}
+          {isFriend || p.coachMode === "teach" ? "End session" : "End interview"}
         </button>
       </section>
 

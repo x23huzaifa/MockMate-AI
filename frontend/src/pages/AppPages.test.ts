@@ -18,7 +18,6 @@ describe("practice page", () => {
     expect(practiceSource).not.toContain("Paste the job ad");
     expect(practiceSource).not.toContain('htmlFor="setup-language"');
     expect(practiceSource).not.toContain("/api/v1/job-profiles");
-    expect(setupSource).toContain("Build from a job ad");
     expect(setupSource).toContain("Built from job ads");
     expect(setupSource).toContain("/api/v1/job-profiles");
     expect(setupSource).toContain("No job interviews yet");
@@ -26,14 +25,16 @@ describe("practice page", () => {
     expect(setupSource).toContain("Before you start");
   });
 
-  it("Sara's four main modes are the top cards, each its own mode", () => {
+  it("Sara's three main modes are the top cards; no Friendly Talk (2026-12-21)", () => {
     expect(MAIN_MODES.map((m) => m.title)).toEqual([
       "Coaching Mode",
       "Real Interview",
       "English Spoken and Communication",
-      "Friendly Talk",
     ]);
-    expect(MAIN_MODES.map((m) => m.mode)).toEqual(["coach", "real", "teach", "friend"]);
+    expect(MAIN_MODES.map((m) => m.mode)).toEqual(["coach", "real", "teach"]);
+    expect(setupSource).toContain("Your English session — confirm before you start");
+    expect(setupSource).toContain("english-level");
+    expect(setupSource).toContain("english-topic");
     expect(practiceSource).toContain("MAIN_MODES");
     expect(practiceSource).toContain("Sara's main modes");
   });
@@ -63,9 +64,9 @@ describe("practice page", () => {
       expect(url).toContain("title=");
       expect(url).toContain("focus=");
     }
-    // Setup page then starts the live interview with the saved job.
+    // Setup page then starts the live interview; saved jobs fill the form.
     expect(setupSource).toContain("/live-interview?");
-    expect(setupSource).toContain('next.set("job"');
+    expect(setupSource).toContain("useSavedJob");
   });
 
   it("coaching + real interview have their own form and confirmation card (2026-12-21)", () => {

@@ -82,9 +82,13 @@ export function startSession(
         ...(setup
           ? {
               setupFlow: true,
-              targetJob: setup.targetJob,
-              positionLevel: setup.positionLevel,
-              sessionLanguage: setup.language,
+              // English Spoken reuses the 0024 columns: level in
+              // positionLevel, topic in targetJob (no new migration).
+              targetJob:
+                setup.mode === "teach" ? (setup.englishTopic ?? "") : setup.targetJob,
+              positionLevel:
+                setup.mode === "teach" ? (setup.englishLevel ?? "") : setup.positionLevel,
+              sessionLanguage: setup.mode === "teach" ? "english" : setup.language,
               sessionSkills: setup.skills,
               currentJobTitle: setup.currentJobTitle,
               company: setup.company,
@@ -217,6 +221,8 @@ export interface FinishResult {
   speech?: SpeechNumbers;
   /** One entry per real answer (2026-11-29). */
   answerFeedback?: AnswerFeedbackItem[];
+  /** English Spoken end guidance: weak areas + daily practice plan. */
+  englishGuidance?: { weakAreas: string[]; plan: string[] };
   /** Real interview mode only: mistakes from his own English answers. */
   englishCheck?: {
     items: Array<{ kind: string; said: string; better: string; why: string }>;

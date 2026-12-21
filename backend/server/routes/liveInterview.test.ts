@@ -834,7 +834,7 @@ describe("three modes: teach stored; real mode adds the English check", () => {
     expect(r.body.coachMode).toBe("teach");
     expect((await call("GET", `/sessions/${r.body.sessionId}`, { user: USER_A })).body.coachMode).toBe("teach");
     await call("POST", `/sessions/${r.body.sessionId}/turn`, { user: USER_A, body: { cvId: 10 } });
-    expect(String(mockStream.mock.calls[0][1])).toContain("This session is in TEACH mode");
+    expect(String(mockStream.mock.calls[0][1])).toContain("This session is in ENGLISH SPOKEN AND COMMUNICATION mode");
   });
   it("real mode: template English check quotes only his words; coach mode has none", async () => {
     const real = (await call("POST", "/sessions", { user: USER_A, body: { cvId: 10, coachMode: "real" } })).body.sessionId;

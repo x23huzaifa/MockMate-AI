@@ -60,6 +60,8 @@ import {
   cleanSessionSkills,
   cleanSetupLine,
   cleanTargetRole,
+  parseEnglishLevel,
+  parseEnglishTopic,
   parsePositionLevel,
   parseSessionLanguage,
   setupOfSession,
@@ -257,6 +259,48 @@ export async function buildEndResult(
   turns: LiveTurn[],
   opts: { cvOnly?: boolean; timing?: SpokenTiming | null; coachMode?: CoachMode; chosenRole?: string } = {}
 ): Promise<LiveInterviewResultJson> {
+  // English Spoken is not an interview: no scores, no jobs, no skill
+  // gap — today's mistakes, weak areas and a small improvement plan,
+  // built only from his own words in the session.
+  if (opts.coachMode === "teach") {
+    const englishCheck = templateEnglishCheck(turns);
+    const speech = transcriptSpeech(turns, opts.timing ?? null);
+    const kinds = new Map<string, number>();
+    for (const item of englishCheck.items) kinds.set(item.kind, (kinds.get(item.kind) ?? 0) + 1);
+    const weakAreas: string[] = [];
+    if (kinds.get("tense")) weakAreas.push("Verb forms and tenses — past actions need past verbs (went, built, worked).");
+    if (kinds.get("word")) weakAreas.push("Word choice — some words were weak or wrong for the sentence; learn the stronger word Sara showed.");
+    if (kinds.get("sentence")) weakAreas.push("Sentence building — keep sentences short: subject, verb, then the rest.");
+    if ((kinds.get("filler") ?? 0) > 0 || speech.fillerPer100Words >= 4)
+      weakAreas.push("Filler words (um, like, basically) — pause silently instead; it sounds more confident.");
+    if (speech.answerCount > 0 && speech.wordCount / Math.max(1, speech.answerCount) < 12)
+      weakAreas.push("Very short answers — add one reason or example to every answer (because..., for example...).");
+    if (weakAreas.length === 0)
+      weakAreas.push(
+        englishCheck.checkedAnswers === 0
+          ? "No English answers were checked this time — answer Sara in English next session so your mistakes can be found."
+          : "No clear weak area in this session — keep speaking longer answers to stretch yourself."
+      );
+    const plan = [
+      "Speak English out loud for 10 minutes every day — describe your day, your city and your plans.",
+      "Say each corrected line from this session 5 times, then use it in your own sentence.",
+      "Learn 5 new words a day and speak one sentence with each word the same day.",
+      "Do one English Spoken session daily and watch the mistakes list get smaller.",
+    ];
+    return {
+      targetRole: "",
+      jobs: [],
+      skillGap: [],
+      provider: "template",
+      disclaimer:
+        "English Spoken and Communication: no interview scores. These mistakes and this plan come only from your own words in this session.",
+      speech,
+      answerFeedback: [],
+      englishCheck,
+      englishGuidance: { weakAreas, plan },
+      mode: "teach",
+    };
+  }
   // Friend chat is not an interview: no scores, no jobs, no skill gap —
   // only "English tips from our chat", built from his own words.
   if (opts.coachMode === "friend") {
@@ -500,8 +544,14 @@ router.post(
     // session so Sara's questions are tailored to them (migration 0021).
     const jobDescription = cleanJobDescription(body.jobDescription) || null;
     const practiceFocus = cleanPracticeFocus(body.practiceFocus) || null;
-    const setupFlow = body.setupFlow === true && (coachMode === "coach" || coachMode === "real");
+    const setupFlow =
+      body.setupFlow === true &&
+      (coachMode === "coach" || coachMode === "real" || coachMode === "teach");
     const targetJob = cleanSetupLine(body.targetJob) || targetRole;
+    // English Spoken reuses the 0024 columns: level -> positionLevel,
+    // topic -> targetJob. No new migration.
+    const englishLevel = coachMode === "teach" ? parseEnglishLevel(body.positionLevel) : null;
+    const englishTopic = coachMode === "teach" ? parseEnglishTopic(body.targetJob) : null;
     const positionLevel = parsePositionLevel(body.positionLevel);
     const sessionLanguage = parseSessionLanguage(body.sessionLanguage);
     const sessionSkills = cleanSessionSkills(body.sessionSkills);
@@ -509,9 +559,14 @@ router.post(
     const company = cleanSetupLine(body.company);
     if (setupFlow) {
       const missing: string[] = [];
-      if (!targetJob) missing.push(coachMode === "real" ? "job title" : "target job");
-      if (!positionLevel) missing.push("position/level");
-      if (!sessionLanguage) missing.push("language");
+      if (coachMode === "teach") {
+        if (!englishLevel) missing.push("English level");
+        if (!englishTopic) missing.push("talk topic");
+      } else {
+        if (!targetJob) missing.push(coachMode === "real" ? "job title" : "target job");
+        if (!positionLevel) missing.push("position/level");
+        if (!sessionLanguage) missing.push("language");
+      }
       if (coachMode === "real") {
         if (!currentJobTitle) missing.push("current job title");
         if (!jobDescription) missing.push("job description");
@@ -533,9 +588,17 @@ router.post(
         jobDescription,
         practiceFocus,
         sessionMode: setupFlow ? coachMode : null,
-        targetJob: setupFlow ? targetJob : null,
-        positionLevel: setupFlow ? positionLevel : null,
-        sessionLanguage: setupFlow ? sessionLanguage : null,
+        targetJob: setupFlow ? (coachMode === "teach" ? englishTopic : targetJob) : null,
+        positionLevel: setupFlow
+          ? coachMode === "teach"
+            ? englishLevel
+            : positionLevel
+          : null,
+        sessionLanguage: setupFlow
+          ? coachMode === "teach"
+            ? "english"
+            : sessionLanguage
+          : null,
         sessionSkills: setupFlow && sessionSkills.length > 0 ? sessionSkills : null,
         currentJobTitle: setupFlow && currentJobTitle ? currentJobTitle : null,
         company: setupFlow && company ? company : null,
@@ -548,8 +611,16 @@ router.post(
       coachMode,
       targetRole,
       practiceFocus,
-      positionLevel: setupFlow ? positionLevel : null,
-      sessionLanguage: setupFlow ? sessionLanguage : null,
+      positionLevel: setupFlow
+        ? coachMode === "teach"
+          ? englishLevel
+          : positionLevel
+        : null,
+      sessionLanguage: setupFlow
+        ? coachMode === "teach"
+          ? "english"
+          : sessionLanguage
+        : null,
     });
   })
 );

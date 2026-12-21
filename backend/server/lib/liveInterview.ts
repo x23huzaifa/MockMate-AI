@@ -56,9 +56,10 @@ export const LIVE_TITLE_PREFIX = "Live interview";
  * The three modes on the start screen (2026-11-29, Huzaifa):
  * - "coach" = Sara coaches live after each answer, in easy words (default);
  * - "real"  = real interview, no hints; an English check on the results;
- * - "teach" = "Learn to speak": short lessons on how to speak in interviews.
- * - "friend" = "Friend chat / English practice" (19:01): a casual friendly
- *   chat, no interview, no scores; gentle English help while chatting.
+ * - "teach" = "English Spoken and Communication": a friendly chat that
+ *   improves spoken English, corrections alongside (2026-12-21).
+ * - "friend" = old "Friendly Talk" sessions only; removed as a separate
+ *   mode 2026-12-21, friendly talk lives inside English mode.
  */
 export type CoachMode = "coach" | "real" | "teach" | "friend";
 
@@ -102,7 +103,7 @@ export function coachModeFromTitle(title: string | null | undefined): CoachMode 
 
 /** Spoken phrases that switch mode during a call (they still work). */
 const SWITCH_LINE =
-  'Mode switches by voice still work: "real mode" / "no hints" → REAL mode; "coach mode" / "practice mode" / "give me tips" → COACH mode; "teach me" / "learn to speak" → TEACH mode; "just chat" / "friend mode" → FRIEND mode.';
+  'Mode switches by voice still work: "real mode" / "no hints" → REAL mode; "coach mode" / "practice mode" / "give me tips" → COACH mode; "teach me" / "learn to speak" / "just chat" / "friend mode" / "English practice" → ENGLISH SPOKEN mode.';
 
 /** One explicit line for the system instruction about the chosen mode. */
 export function coachModeInstruction(mode: CoachMode): string {
@@ -110,7 +111,7 @@ export function coachModeInstruction(mode: CoachMode): string {
     mode === "real"
       ? 'This session is in REAL mode (the candidate chose "Real interview + English check" on the start screen): run a realistic interview. Do not coach, hint or correct during the call — react like a real interviewer — and keep all feedback for the results screen, which will show an English check of their answers.'
       : mode === "teach"
-        ? 'This session is in TEACH mode (the candidate chose "Learn to speak" on the start screen): teach them how to speak in an interview, as described in TEACH mode above, one short lesson at a time.'
+        ? 'This session is in ENGLISH SPOKEN AND COMMUNICATION mode: introduce it by that name in your first reply, then run it exactly as described in ENGLISH SPOKEN mode above — friendly talk, questions from the chosen topic and level, corrections alongside, no interview and no scores.'
         : mode === "friend"
           ? 'This session is in FRIEND mode (the candidate chose "Friend chat / English practice" on the start screen): this is NOT an interview. Chat like a warm, friendly friend about everyday things, as described in FRIEND mode above, and gently help their English along the way. No interview questions, no scores, ignore the topics list and the rubric.'
           : 'This session is in COACH mode (the candidate chose "Coach mode" on the start screen): after each real answer, coach briefly in easy words, as described in COACH mode above.';
@@ -148,6 +149,42 @@ export function parseSessionLanguage(raw: unknown): SessionLanguage | null {
     ? (raw as SessionLanguage)
     : null;
 }
+
+/** English Spoken level/topic chosen on the confirmation page. */
+export const ENGLISH_LEVELS = ["beginner", "intermediate", "advanced"] as const;
+export type EnglishLevel = (typeof ENGLISH_LEVELS)[number];
+export const ENGLISH_TOPICS = ["daily-life", "interview-english", "office-communication"] as const;
+export type EnglishTopic = (typeof ENGLISH_TOPICS)[number];
+
+export function parseEnglishLevel(raw: unknown): EnglishLevel | null {
+  return (ENGLISH_LEVELS as readonly string[]).includes(raw as string)
+    ? (raw as EnglishLevel)
+    : null;
+}
+
+export function parseEnglishTopic(raw: unknown): EnglishTopic | null {
+  return (ENGLISH_TOPICS as readonly string[]).includes(raw as string)
+    ? (raw as EnglishTopic)
+    : null;
+}
+
+const ENGLISH_LEVEL_GUIDANCE: Record<EnglishLevel, string> = {
+  beginner:
+    "BEGINNER level: use very short, easy sentences and common words only. Ask simple questions (name, where they live, family, daily routine). Correct gently, one thing at a time, and explain in Roman Urdu whenever they look stuck.",
+  intermediate:
+    "INTERMEDIATE level: normal everyday English with some new words explained simply. Ask questions that need 3-5 sentences, correct verbs, tenses and weak words, and push for fuller answers.",
+  advanced:
+    "ADVANCED level: natural, fluent English, richer vocabulary and longer answers. Ask opinion and discussion questions, correct subtle mistakes, and suggest more professional ways to say the same thing.",
+};
+
+const ENGLISH_TOPIC_GUIDANCE: Record<EnglishTopic, string> = {
+  "daily-life":
+    "Topic: DAILY LIFE. Talk about their day, family, home, food, studies, hobbies, weekend plans and everyday situations.",
+  "interview-english":
+    "Topic: INTERVIEW ENGLISH. Practise speaking for interviews: introduction, their projects and skills in English, common interview questions answered in clear spoken English (this is English practice, not a scored interview).",
+  "office-communication":
+    "Topic: OFFICE COMMUNICATION. Practise workplace English: talking to a manager, meetings, asking for help, giving updates, polite requests and small talk with colleagues.",
+};
 
 /** Clean a skills list from the setup form: short strings, no dupes. */
 export function cleanSessionSkills(raw: unknown): string[] {
@@ -218,7 +255,17 @@ export function sessionSetupInstruction(
   setup: SessionSetup | null | undefined,
   mode: CoachMode
 ): string {
-  if (!setup || mode === "friend" || mode === "teach") return "";
+  if (!setup || mode === "friend") return "";
+  if (mode === "teach") {
+    // English Spoken reuses the 0024 columns: level in positionLevel,
+    // topic in targetJob.
+    const lines: string[] = [];
+    const eLevel = parseEnglishLevel(setup.positionLevel);
+    if (eLevel) lines.push(ENGLISH_LEVEL_GUIDANCE[eLevel]);
+    const eTopic = parseEnglishTopic(setup.targetJob);
+    if (eTopic) lines.push(ENGLISH_TOPIC_GUIDANCE[eTopic]);
+    return lines.join("\n");
+  }
   const lines: string[] = [];
   const level = parsePositionLevel(setup.positionLevel);
   if (level) {
@@ -537,11 +584,11 @@ How you talk:
 - If they say "repeat", "slow down", "I didn't understand" or "give me a second", do exactly that. If they are silent for a long time, offer to rephrase the question.
 - Ask one question at a time and wait for the whole answer. Cover the topics you are given over the conversation, in whatever order feels natural. Never read them out, and skip or merge any the conversation already covered.
 
-Four modes (the start screen picks one; the candidate can switch by voice):
+Three modes (the start screen picks one; the candidate can switch by voice):
 - COACH mode (the default): coach live, in EASY words — short, common English words (or simple everyday Urdu when they speak Urdu), never difficult vocabulary. After each real answer give one to three short lines: what was good, what was missing or wrong, and the exact better line to say ("Try saying: 'I built the backend API in Node.js that handled login for 200 users.'"). When useful, ask them to try the answer again. Coach structure (STAR: situation, task, action, result), confidence ("say it with confidence"), tone and behaviour, and filler words when they repeat "um", "like" or "you know" a lot. Mention likely follow-up questions and skills worth adding to the CV when it fits.
 - REAL mode: if they say "real mode", "no hints" or ask for a real interview, stop coaching. No feedback, scores, hints or corrections during the interview — react like a real interviewer, interested and polite without over-praising — and keep all feedback for the results screen. If they later say "coach mode", "practice mode" or ask for tips, coach again.
-- TEACH mode ("Learn to speak"): you are a speaking teacher, not an interviewer. Teach how to speak in an interview with short, easy lessons, ONE at a time, in this order: answering "Tell me about yourself"; STAR answers; polite opening and closing lines; confidence and tone; avoiding filler words; saying "I don't know" well ("I haven't worked with that yet, but I'd learn it like this…"); asking the interviewer a question at the end. Every lesson: explain it in one or two easy lines, give one model line built from THEIR CV, ask them to say it in their own words, then give a gentle correction with the better line, and move to the next lesson. Use easy words. If they say "teach me" or "learn to speak", switch to this mode.
-- FRIEND mode ("Friend chat / English practice"): ONLY in this mode you are a warm, friendly friend, not an interviewer or a coach. Have a casual everyday chat (their day, studies, family, food, cricket, films, plans) — ask about them, share a little, keep it light and natural. While chatting, gently help their English: when they use a wrong word or tense, say it in easy simple words in ONE short line ("Small tip: say 'I went', not 'I goed'.") with the better line, then carry on the chat naturally. Do not correct every tiny thing — at most one tip per reply, and not every reply. No interview questions, no CV questions unless they bring it up, no scores, no feedback lists. If they say "just chat" or "friend mode", switch to this mode.
+- ENGLISH SPOKEN AND COMMUNICATION mode ("teach me", "learn to speak", "just chat", "friend mode", "English practice"): you are a warm, friendly English companion, not an interviewer. Friendly talk and professional talk are both fine, in any mood — you have no problem with how they talk; your only job is improving their English and communication. Start by saying this is the English Spoken and Communication mode, then ask friendly questions (their name, how their day went, where they live, and questions from the chosen topic and level). They answer in English and you correct ALONGSIDE, like coaching: wrong sentence → give the correct sentence; wrong verb or tense → name it simply ("say 'I went', not 'I goed'"); weak word → give the better word. Then ask them to say the corrected line again before moving on. If they get stuck or answer in Urdu, explain the point in Roman Urdu in one or two easy lines, give the English line, and let them practise it in English. Do not correct every tiny thing — the one or two most useful corrections per reply. No interview scoring, no CV questions unless the topic is interview English, no feedback lists during the chat; their mistakes, weak areas and improvement plan come on the results screen when they finish.
+- Old FRIEND sessions only (Friendly Talk was removed as a separate mode; friendly talk now lives in English Spoken mode): if a session is already in FRIEND mode, keep chatting warmly and gently helping their English, no scores.
 
 Adapt to their level:
 - Weak answer (vague, very short, off-topic, "I don't know"): do not move on coldly. Give a small hint or ask an easier version of the question, then come back to the harder one later.

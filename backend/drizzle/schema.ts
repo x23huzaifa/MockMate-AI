@@ -905,6 +905,8 @@ export interface LiveInterviewResultJson {
     checkedAnswers: number;
     skippedUrdu: number;
   };
+  /** English Spoken end guidance (2026-12-21): weak areas + daily plan. */
+  englishGuidance?: { weakAreas: string[]; plan: string[] };
   /** One entry per real answer (added 2026-11-29). */
   answerFeedback?: Array<{
     n: number;

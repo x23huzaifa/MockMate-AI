@@ -45,8 +45,10 @@ export function showsTypeBox(mode: InterviewMode): boolean {
 /**
  * "coach" = Sara coaches after each answer in easy words (default);
  * "real"  = real interview, no hints, English check on the results;
- * "teach" = "Learn to speak": short lessons on speaking in interviews;
- * "friend" = "Friend chat / English practice": a friendly chat, no scores.
+ * "teach" = "English Spoken and Communication": a friendly chat that
+ *           improves spoken English, with corrections as you talk;
+ * "friend" = old "Friendly Talk" sessions only (removed as a separate
+ *           mode 2026-12-21; friendly talk lives inside English mode).
  */
 export type CoachMode = "coach" | "real" | "teach" | "friend";
 
@@ -58,20 +60,32 @@ export const COACH_MODES: Array<{ id: CoachMode; label: string; short: string; h
     short: "Real interview",
     hint: "No hints during the call — your English mistakes are listed on the results",
   },
-  { id: "teach", label: "Learn to speak", short: "Learn to speak", hint: "Sara teaches you how to speak in an interview, step by step" },
   {
-    id: "friend",
-    label: "Friend chat / English practice",
-    short: "Friend chat",
-    hint: "A relaxed chat with Sara — she gently helps your English, no scores",
+    id: "teach",
+    label: "English Spoken and Communication",
+    short: "English Spoken",
+    hint: "A friendly chat with Sara — she corrects your sentences and words as you talk",
   },
 ];
 
 export const COACH_STORAGE_KEY = "mm-coach-mode";
 
-/** Anything unknown means coach mode (the default). */
+/**
+ * Anything unknown means coach mode (the default). Old "friend" links
+ * and saved choices land in English Spoken, where friendly talk lives.
+ */
 export function parseCoachMode(raw: string | null | undefined): CoachMode {
-  return raw === "real" || raw === "teach" || raw === "friend" ? raw : "coach";
+  if (raw === "friend") return "teach";
+  return raw === "real" || raw === "teach" ? raw : "coach";
+}
+
+/** Display label for a saved session mode (old friend sessions included). */
+export function coachModeLabel(mode: string | null | undefined): string {
+  if (mode === "coach") return "Coaching Mode";
+  if (mode === "real") return "Real Interview";
+  if (mode === "teach") return "English Spoken and Communication";
+  if (mode === "friend") return "Friendly Talk";
+  return "";
 }
 
 /** Label for an English-check item type. */
@@ -232,7 +246,31 @@ export const POSITION_LEVELS = [
 export type PositionLevel = (typeof POSITION_LEVELS)[number]["id"];
 
 export function positionLevelLabel(id: string | null | undefined): string {
-  return POSITION_LEVELS.find((l) => l.id === id)?.label ?? "";
+  return (
+    POSITION_LEVELS.find((l) => l.id === id)?.label ??
+    ENGLISH_LEVELS.find((l) => l.id === id)?.label ??
+    ""
+  );
+}
+
+/** English Spoken level choice on the confirmation page (no form). */
+export const ENGLISH_LEVELS = [
+  { id: "beginner", label: "Beginner" },
+  { id: "intermediate", label: "Intermediate" },
+  { id: "advanced", label: "Advanced" },
+] as const;
+export type EnglishLevel = (typeof ENGLISH_LEVELS)[number]["id"];
+
+/** English Spoken topic choice on the confirmation page. */
+export const ENGLISH_TOPICS = [
+  { id: "daily-life", label: "Daily life" },
+  { id: "interview-english", label: "Interview English" },
+  { id: "office-communication", label: "Office communication" },
+] as const;
+export type EnglishTopic = (typeof ENGLISH_TOPICS)[number]["id"];
+
+export function englishTopicLabel(id: string | null | undefined): string {
+  return ENGLISH_TOPICS.find((x) => x.id === id)?.label ?? "";
 }
 
 /** Session language on both setup forms (required). */
@@ -255,12 +293,15 @@ export function sessionLanguageLabel(id: string | null | undefined): string {
  * with the session (migration 0024) when the session starts.
  */
 export interface ModeSetup {
-  mode: "coach" | "real";
+  mode: "coach" | "real" | "teach";
   cvId: number;
   cvName: string;
   targetJob: string;
   positionLevel: PositionLevel;
   language: SessionLanguage;
+  /** English Spoken only: chosen level + topic (confirmation page). */
+  englishLevel?: EnglishLevel;
+  englishTopic?: EnglishTopic;
   skills: string[];
   currentJobTitle: string;
   company: string;
@@ -276,9 +317,19 @@ export function parseModeSetup(raw: string | null | undefined): ModeSetup | null
   try {
     const o = JSON.parse(raw) as Record<string, unknown>;
     const cvId = Number(o.cvId);
-    if ((o.mode !== "coach" && o.mode !== "real") || !Number.isInteger(cvId) || cvId <= 0) return null;
-    if (!POSITION_LEVELS.some((l) => l.id === o.positionLevel)) return null;
-    if (!SESSION_LANGUAGES.some((l) => l.id === o.language)) return null;
+    if (
+      (o.mode !== "coach" && o.mode !== "real" && o.mode !== "teach") ||
+      !Number.isInteger(cvId) ||
+      cvId <= 0
+    )
+      return null;
+    if (o.mode === "teach") {
+      if (!ENGLISH_LEVELS.some((l) => l.id === o.englishLevel)) return null;
+      if (!ENGLISH_TOPICS.some((x) => x.id === o.englishTopic)) return null;
+    } else {
+      if (!POSITION_LEVELS.some((l) => l.id === o.positionLevel)) return null;
+      if (!SESSION_LANGUAGES.some((l) => l.id === o.language)) return null;
+    }
     const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
     return {
       mode: o.mode,
@@ -294,6 +345,12 @@ export function parseModeSetup(raw: string | null | undefined): ModeSetup | null
       company: str(o.company, 255),
       jobDescription: str(o.jobDescription, 5000),
       focus: str(o.focus, 120),
+      ...(o.mode === "teach"
+        ? {
+            englishLevel: o.englishLevel as EnglishLevel,
+            englishTopic: o.englishTopic as EnglishTopic,
+          }
+        : {}),
     };
   } catch {
     return null;

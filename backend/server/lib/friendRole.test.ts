@@ -78,9 +78,10 @@ describe("friend mode", () => {
     expect(isInterviewMode("friend")).toBe(false);
     expect(isInterviewMode("coach")).toBe(true);
   });
-  it("persona describes four modes incl. FRIEND", () => {
-    expect(SARA_PERSONA).toMatch(/four modes/i);
-    expect(SARA_PERSONA).toMatch(/FRIEND mode/);
+  it("persona describes three modes; friendly talk inside English (2026-12-21)", () => {
+    expect(SARA_PERSONA).toMatch(/three modes/i);
+    expect(SARA_PERSONA).toMatch(/ENGLISH SPOKEN AND COMMUNICATION mode/);
+    expect(SARA_PERSONA).toMatch(/Old FRIEND sessions only/);
   });
   it("live + text instructions both say FRIEND mode, not an interview", () => {
     const ctx = { ...base, coachMode: "friend" as const };

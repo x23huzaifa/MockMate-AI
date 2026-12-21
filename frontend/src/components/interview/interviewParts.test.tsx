@@ -29,11 +29,12 @@ describe("ChatComposer", () => {
 });
 
 describe("ModeCards", () => {
-  it("shows 4 cards with Coach selected by default", () => {
+  it("shows 3 cards with Coach selected by default, no Friendly Talk", () => {
     const html = renderToStaticMarkup(<ModeCards value="coach" onChange={noop} />);
-    expect(html.match(/role="radio"/g)?.length).toBe(4);
+    expect(html.match(/role="radio"/g)?.length).toBe(3);
     expect(html).toMatch(/aria-checked="true"[^>]*>[\s\S]*?Coach/);
-    expect(html).toMatch(/Friend/);
+    expect(html).toMatch(/English Spoken/);
+    expect(html).not.toMatch(/Friend chat/);
   });
   it("role picker lists suggestions", () => {
     const html = renderToStaticMarkup(<RolePicker value="" onChange={noop} suggestions={["Frontend Developer", "Data Analyst"]} />);

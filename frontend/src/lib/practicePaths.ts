@@ -1,7 +1,7 @@
 /**
  * Practice paths for the Practice page (2026-12-20).
  *
- * Sara's four main modes sit at the top of the Practice page as
+ * Sara's three main modes sit at the top of the Practice page as
  * cards (2026-12-21); below them MockMate's own practice types,
  * job-role practice and extra practice stay as they were.
  * Every card opens the pre-interview setup page first (mode heading,
@@ -33,9 +33,10 @@ export interface PracticeGroup {
 
 
 /**
- * Sara's four main features (user's definition, 2026-12-20), shown
- * as cards at the top of the Practice page. Each maps to its own
- * backend mode/prompt: coach, real, teach, friend.
+ * Sara's three main modes (2026-12-21: Friendly Talk removed as a
+ * separate mode — friendly talk now lives inside English Spoken),
+ * shown as cards at the top of the Practice page. Each maps to its
+ * own backend mode/prompt: coach, real, teach (English Spoken).
  */
 export const MAIN_MODES: PracticePath[] = [
   {
@@ -59,19 +60,10 @@ export const MAIN_MODES: PracticePath[] = [
   {
     id: "english-spoken",
     title: "English Spoken and Communication",
-    text: "A special category to improve your spoken English: Sara teaches you how to speak in an interview, step by step.",
+    text: "A friendly chat with Sara to improve your spoken English and communication. She corrects your sentences and words as you talk.",
     role: "",
     focus: "English spoken and communication practice",
     mode: "teach",
-    minutes: 10,
-  },
-  {
-    id: "friendly-talk",
-    title: "Friendly Talk",
-    text: "A relaxed, friendly chat with Sara to build spoken English confidence. Gentle tips, no scores.",
-    role: "",
-    focus: "Friendly talk and English conversation practice",
-    mode: "friend",
     minutes: 10,
   },
 ];
@@ -210,7 +202,7 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "End well: thank the interviewer and ask smart questions about the job.",
         role: "Interview closing",
         focus: "Closing the interview and questions to ask",
-        mode: "teach",
+        mode: "coach",
         minutes: 5,
       },
     ],

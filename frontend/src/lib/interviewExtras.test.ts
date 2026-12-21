@@ -25,13 +25,13 @@ describe("interview mode picker", () => {
     expect(usesVoice("text")).toBe(false);
     expect(usesVoice("both")).toBe(true);
   });
-  it("four modes, coach is the default", () => {
-    expect(COACH_MODES.map((m) => m.id)).toEqual(["coach", "real", "teach", "friend"]);
+  it("three modes, coach is the default; old friend lands in English", () => {
+    expect(COACH_MODES.map((m) => m.id)).toEqual(["coach", "real", "teach"]);
     expect(COACH_MODES[1].label).toBe("Real interview + English check");
-    expect(COACH_MODES[2].label).toBe("Learn to speak");
-    expect(COACH_MODES[3].label).toMatch(/Friend chat/);
+    expect(COACH_MODES[2].label).toBe("English Spoken and Communication");
     expect(parseCoachMode(null)).toBe("coach");
     expect(parseCoachMode("teach")).toBe("teach");
+    expect(parseCoachMode("friend")).toBe("teach");
   });
 });
 
@@ -86,7 +86,7 @@ describe("mode setup forms (2026-12-21)", () => {
       "English + Roman Urdu mix",
     ]);
   });
-  it("a stored setup form parses; broken or teach/friend data does not", () => {
+  it("a stored setup form parses; English needs level+topic, broken does not", () => {
     const good = JSON.stringify({
       mode: "real",
       cvId: 7,
@@ -105,6 +105,11 @@ describe("mode setup forms (2026-12-21)", () => {
     expect(parseModeSetup(null)).toBeNull();
     expect(parseModeSetup("{broken")).toBeNull();
     expect(parseModeSetup(JSON.stringify({ mode: "teach", cvId: 7 }))).toBeNull();
+    const english = parseModeSetup(
+      JSON.stringify({ mode: "teach", cvId: 7, englishLevel: "beginner", englishTopic: "daily-life" })
+    );
+    expect(english?.englishLevel).toBe("beginner");
+    expect(english?.englishTopic).toBe("daily-life");
     expect(
       parseModeSetup(JSON.stringify({ mode: "coach", cvId: 7, positionLevel: "boss", language: "urdu" }))
     ).toBeNull();

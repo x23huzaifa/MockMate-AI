@@ -129,7 +129,7 @@ const FAQS = [
   { q: "What is MockMate AI?", a: "A mock interview practice platform. You upload your CV, Sara (the AI interviewer) asks questions from it by voice and chat, and you get feedback, job matches, a skill gap and a CV Builder at the end." },
   { q: "Do I need a CV to start?", a: "Yes — a PDF or Word CV. MockMate reads your skills and projects so the questions are about you. You can also build a CV first with the CV Builder." },
   { q: "Which languages can I answer in?", a: "English, Urdu or Roman Urdu. Sara replies in the same language you use." },
-  { q: "What are the interview modes?", a: "Coach mode (easy words, with hints), Real interview + English check (no hints), Learn to speak (step by step) and Friend chat / English practice (relaxed, no scores)." },
+  { q: "What are the interview modes?", a: "Coaching Mode (easy words, with hints), Real Interview + English check (no hints), and English Spoken and Communication (a friendly chat where Sara corrects your English as you talk)." },
   { q: "How long does one interview take?", a: "About 15 minutes for a full practice run, including your feedback at the end." },
   { q: "What feedback do I get?", a: "Scores, feedback on each answer, an English check in real-interview mode, jobs that fit your CV and the skills to learn next." },
 ];

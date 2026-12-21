@@ -1269,7 +1269,9 @@ export default function LiveInterview() {
     setNote(
       modeSetup.mode === "coach"
         ? "Sara is getting your coaching session ready…"
-        : "Sara is getting your real interview ready…"
+        : modeSetup.mode === "teach"
+          ? "Sara is getting your English session ready…"
+          : "Sara is getting your real interview ready…"
     );
     void beginInterview(modeSetup.cvId).catch((e) => {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
@@ -1468,7 +1470,7 @@ export default function LiveInterview() {
             )}
             <span className="mm-pick-label">Interview style</span>
             <ModeCards value={coachMode} onChange={pickCoach} disabled={stage === "preparing"} />
-            {coachMode !== "friend" && (
+            {coachMode !== "friend" && coachMode !== "teach" && (
               <RolePicker
                 value={targetRole}
                 onChange={pickRole}
@@ -1595,9 +1597,9 @@ export default function LiveInterview() {
         {stage === "end" && (
           <div className="li-content">
             <h1 className="li-title li-title-end" style={{ fontSize: "clamp(34px, 5vw, 64px)" }}>
-              <span className="li-title-soft">{result?.mode === "friend" ? "Nice chat!" : "Your next step"}</span>
+              <span className="li-title-soft">{result?.mode === "friend" || result?.mode === "teach" ? "Nice chat!" : "Your next step"}</span>
               <br />
-              {result?.mode === "friend" ? "English tips" : result?.targetRole || "Results"}
+              {result?.mode === "teach" ? "Your English guidance" : result?.mode === "friend" ? "English tips" : result?.targetRole || "Results"}
             </h1>
             {error && <div className="li-error" role="alert">{error}</div>}
             {(() => {
@@ -1633,7 +1635,7 @@ export default function LiveInterview() {
               <div className="li-note">This result could not be saved — run <code>pnpm db:migrate</code> once, then restart.</div>
             )}
             <div className="li-icons">
-              {result?.mode !== "friend" && (
+              {result?.mode !== "friend" && result?.mode !== "teach" && (
               <button
                 type="button"
                 className="li-icon-btn"
@@ -1645,7 +1647,7 @@ export default function LiveInterview() {
                 <IconJobs />
               </button>
               )}
-              {result?.mode !== "friend" && (
+              {result?.mode !== "friend" && result?.mode !== "teach" && (
               <button
                 type="button"
                 className="li-icon-btn"
@@ -1657,7 +1659,7 @@ export default function LiveInterview() {
                 <IconGap />
               </button>
               )}
-              {result?.mode !== "friend" && (
+              {result?.mode !== "friend" && result?.mode !== "teach" && (
               <button
                 type="button"
                 className="li-icon-btn"
@@ -1673,8 +1675,8 @@ export default function LiveInterview() {
                 <button
                   type="button"
                   className="li-icon-btn"
-                  aria-label={result.mode === "friend" ? "English tips from our chat" : "English check"}
-                  data-tip={result.mode === "friend" ? "English tips" : "English check"}
+                  aria-label={result.mode === "teach" ? "English guidance" : result.mode === "friend" ? "English tips from our chat" : "English check"}
+                  data-tip={result.mode === "teach" ? "English guidance" : result.mode === "friend" ? "English tips" : "English check"}
                   aria-pressed={panel === "english"}
                   onClick={() => setPanel(panel === "english" ? null : "english")}
                 >
@@ -1783,7 +1785,7 @@ export default function LiveInterview() {
             )}
             {panel === "english" && result?.englishCheck && (
               <div className="li-panel" ref={panelRef}>
-                <h2 className="li-panel-title">{result.mode === "friend" ? "English tips from our chat" : "English check"}</h2>
+                <h2 className="li-panel-title">{result.mode === "teach" ? "Your English guidance" : result.mode === "friend" ? "English tips from our chat" : "English check"}</h2>
                 {result.englishCheck.items.length === 0 && (
                   <div className="li-empty">
                     {result.englishCheck.checkedAnswers === 0
@@ -1801,6 +1803,26 @@ export default function LiveInterview() {
                     <small className="li-fb-meta">{x.why}</small>
                   </article>
                 ))}
+                {result.englishGuidance && (
+                  <>
+                    <article className="li-card li-feedback">
+                      <h3>Your weak areas</h3>
+                      <ul>
+                        {result.englishGuidance.weakAreas.map((w) => (
+                          <li key={w}>{w}</li>
+                        ))}
+                      </ul>
+                    </article>
+                    <article className="li-card li-feedback">
+                      <h3>Your improvement plan</h3>
+                      <ul>
+                        {result.englishGuidance.plan.map((w) => (
+                          <li key={w}>{w}</li>
+                        ))}
+                      </ul>
+                    </article>
+                  </>
+                )}
                 <div className="li-disclaimer">
                   Only your own words are quoted.
                   {result.englishCheck.skippedUrdu > 0

@@ -3,7 +3,12 @@
  * Resume). Data comes from GET /api/v1/profile — real rows only.
  */
 import { Link } from "react-router-dom";
-import { positionLevelLabel, sessionLanguageLabel } from "../lib/interviewExtras";
+import {
+  coachModeLabel,
+  englishTopicLabel,
+  positionLevelLabel,
+  sessionLanguageLabel,
+} from "../lib/interviewExtras";
 
 export interface ProfileInterview {
   key: string;
@@ -78,7 +83,10 @@ export function InterviewRow({ interview }: { interview: ProfileInterview }) {
         <strong>{interview.role}</strong>
         <span>
           {fmtDate(interview.date)} · {inputModeLabel(interview.inputMode)}
-          {interview.coachMode ? ` · ${interview.coachMode} mode` : ""}
+          {coachModeLabel(interview.coachMode) ? ` · ${coachModeLabel(interview.coachMode)}` : ""}
+          {interview.coachMode === "teach" && englishTopicLabel(interview.targetJob)
+            ? ` · ${englishTopicLabel(interview.targetJob)}`
+            : ""}
           {positionLevelLabel(interview.positionLevel)
             ? ` · ${positionLevelLabel(interview.positionLevel)}`
             : ""}

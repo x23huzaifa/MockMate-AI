@@ -1,5 +1,5 @@
 /**
- * The 4 mode cards on the start screen (Coach / Real / Learn / Friend)
+ * The 3 mode cards on the start screen (Coach / Real / English Spoken)
  * and the job role box. Used by LiveInterview.tsx before an interview.
  * Coach mode is the default and is highlighted.
  */

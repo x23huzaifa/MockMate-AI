@@ -36,10 +36,9 @@ const FAQS: Faq[] = [
           listed on the results screen with the correct line.
         </li>
         <li>
-          <strong>Learn to speak</strong> — Sara teaches you how to speak in interviews, step by step.
-        </li>
-        <li>
-          <strong>Friend chat / English practice</strong> — a casual, friendly chat with gentle English help. No scores.
+          <strong>English Spoken and Communication</strong> — a friendly chat with Sara to improve
+          your spoken English. She corrects your sentences, verbs and words as you talk, and gives
+          you an improvement plan at the end.
         </li>
       </ul>
     ),

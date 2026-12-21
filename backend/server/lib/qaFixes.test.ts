@@ -143,7 +143,7 @@ describe("three interview modes", () => {
   });
   it("each mode has an explicit line in BOTH the live and text instructions", () => {
     const ctx = { candidateName: "Huzaifa", cvMatrix: "Skills: React", topics: ["projects"] };
-    const lines = { coach: "This session is in COACH mode", real: "This session is in REAL mode", teach: "This session is in TEACH mode" };
+    const lines = { coach: "This session is in COACH mode", real: "This session is in REAL mode", teach: "This session is in ENGLISH SPOKEN AND COMMUNICATION mode" };
     for (const [mode, line] of Object.entries(lines)) {
       const live = buildLiveSystemInstruction({ ...ctx, coachMode: mode as any });
       const text = buildTextSystemInstruction({ ...ctx, coachMode: mode as any, turns: [], phase: "opening" as any, language: "en", urduVoice: false });
@@ -155,11 +155,11 @@ describe("three interview modes", () => {
     }
     expect(buildLiveSystemInstruction(ctx)).toContain("This session is in COACH mode");
   });
-  it("persona: COACH uses easy words; TEACH has the lessons; no stale PRACTICE label", () => {
+  it("persona: COACH uses easy words; ENGLISH SPOKEN corrects alongside", () => {
     expect(SARA_PERSONA).toContain("COACH mode (the default): coach live, in EASY words");
-    expect(SARA_PERSONA).toContain("TEACH mode (\"Learn to speak\")");
-    for (const lesson of ["Tell me about yourself", "STAR answers", "I don't know", "asking the interviewer a question"]) {
-      expect(SARA_PERSONA).toContain(lesson);
+    expect(SARA_PERSONA).toContain("ENGLISH SPOKEN AND COMMUNICATION mode");
+    for (const line of ["wrong sentence", "wrong verb or tense", "weak word", "Roman Urdu", "any mood"]) {
+      expect(SARA_PERSONA).toContain(line);
     }
     expect(SARA_PERSONA).not.toContain("PRACTICE mode");
     expect(coachModeInstruction("real")).toContain("English check");
