@@ -230,6 +230,8 @@ export interface FinishResult {
     checkedAnswers: number;
     skippedUrdu: number;
   };
+  /** Session length in seconds, from the saved record (2026-12-21). */
+  durationSeconds?: number | null;
   /** Saved row id (fix P0-2); null + saved=false when the save failed. */
   resultId?: number | null;
   saved?: boolean;

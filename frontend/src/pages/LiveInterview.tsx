@@ -8,8 +8,10 @@
  * silence (no submit button), the reply streams in live and is spoken
  * sentence by sentence. No hints or feedback during the interview.
  *
- * End: three icon-only actions — job recommendations, skill gap, and the
- * CV Builder (prefilled from the uploaded CV). Nothing else.
+ * End (2026-12-21 redesign): only the interview result — CV gap,
+ * feedback, how the answers were, time taken, questions asked, a focus
+ * suggestion and what to practise next — with Practice and Home
+ * buttons at the bottom. No Jobs / Skill Gap / Feedback / PDF buttons.
  *
  * Voice (2026-11-22): the main path is a LIVE voice call on the Gemini
  * Live API (lib/liveVoiceCall.ts) — Gemini hears him directly (English,
@@ -31,9 +33,8 @@
  *   after a user gesture), voices are re-read on `voiceschanged`, a
  *   paused synth is resumed, and a blocked voice shows a "Tap for sound"
  *   chip instead of failing silently.
- * - End-screen panels always show something (an honest empty message)
- *   and scroll into view when opened — on a 768px laptop screen they
- *   opened below the fold and looked like dead buttons.
+ * - End-screen sections always show something (an honest empty
+ *   message) instead of a blank area.
  * - Header/footer: the shared SiteHeader (logo, theme icon, icon-only
  *   account menu) and the thin SiteFooter on the upload + results screens
  *   (hidden during the call so nothing distracts).
@@ -76,7 +77,6 @@ import {
   spokenSoFar,
   takeSpeakableSentences,
   ttsLangFor,
-  emptyPanelText,
   groupSkillGap,
   resultOverview,
   pastInterviewDate,
@@ -89,7 +89,6 @@ import {
 } from "../lib/liveInterview";
 import { LiveVoiceCall } from "../lib/liveVoiceCall";
 import {
-  COACH_MODES,
   COACH_STORAGE_KEY,
   ROLE_MAX_LENGTH,
   roleSuggestions,
@@ -118,7 +117,6 @@ import {
   getPastResult,
   getCvSkills,
   getSession,
-  importToCvBuilder,
   listPastResults,
   latestReadyCv,
   liveStatus,
@@ -136,17 +134,16 @@ import SaraHeader from "../components/interview/SaraHeader";
 import { ModeCards, RolePicker } from "../components/interview/ModeCards";
 import { ScoreCards, Skeleton } from "../components/interview/ResultParts";
 import { comparisonText, previousResult, readinessOf, scoreCards } from "../lib/resultScores";
+import { focusSuggestion, formatDuration, practiceNext } from "../lib/resultSummary";
 import { insertPhrase } from "../lib/interviewSidebar";
 import { OFFLINE_MESSAGE, useOnline } from "../lib/connectivity";
 import { micErrorMessage } from "../lib/micErrors";
-import { showToast } from "../lib/toast";
 import ProgressChart from "../components/ProgressChart";
 import PracticeStreak from "../components/PracticeStreak";
 import AnswerReplay from "../components/AnswerReplay";
 import { AnswerRecorder, uploadAnswerClip } from "../lib/answerRecorder";
 
 type Stage = "upload" | "preparing" | "interview" | "finishing" | "end";
-type Panel = "jobs" | "gap" | "feedback" | "english" | null;
 /** "live" = Gemini Live voice call; "text" = browser speech + text model. */
 type VoiceMode = "live" | "text";
 
@@ -222,31 +219,6 @@ const IconHangup = () => (
     <path d="M3 15c5-5 13-5 18 0l-2.5 2.5-3.5-1.5v-2.5a10 10 0 0 0-6 0V16L5.5 17.5z" />
   </svg>
 );
-const IconJobs = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3" y="7" width="18" height="13" rx="2" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M3 13h18" />
-  </svg>
-);
-const IconGap = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" />
-  </svg>
-);
-const IconFeedback = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 13h5" />
-  </svg>
-);
-const IconEnglish = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M4 19 9 5l5 14" /><path d="M6 14h6" /><path d="m15 16 2 2 4-5" />
-  </svg>
-);
-const IconCv = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6" /><path d="M8 13h8M8 17h5" />
-  </svg>
-);
 
 const IconPlay = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -302,9 +274,7 @@ export default function LiveInterview() {
   const [provider, setProvider] = useState<"gemini" | "template" | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [result, setResult] = useState<FinishResult | null>(null);
-  const [panel, setPanel] = useState<Panel>(null);
   const [typed, setTyped] = useState("");
-  const [busyCv, setBusyCv] = useState(false);
   const [savedCv, setSavedCv] = useState<CvListItem | null>(null);
   const [past, setPast] = useState<PastResult[]>([]);
   /** True once the "do you already have a CV?" lookup has answered. */
@@ -396,7 +366,6 @@ export default function LiveInterview() {
   const [resumable, setResumable] = useState<SavedSession | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const lastReplyRef = useRef("");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -484,7 +453,6 @@ export default function LiveInterview() {
       const data = await getPastResult(id);
       cvIdRef.current = data.cvId;
       setResult(data.result);
-      setPanel(null);
       setError(null);
       setStage("end");
     } catch (e) {
@@ -556,10 +524,6 @@ export default function LiveInterview() {
     };
   }, []);
 
-  // Opened end-screen panel: bring it into view (it can sit below the fold).
-  useEffect(() => {
-    if (panel) panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
-  }, [panel]);
 
   /* ---- speech recognition (always-on during the call) ---------------- */
   const startRecognition = useCallback(() => {
@@ -1009,6 +973,13 @@ export default function LiveInterview() {
     setSeconds(0);
     setNote(null);
     setStage("interview");
+    // Sidebar skills (2026-12-21): every skill extracted from THIS
+    // session's CV (setup form skills are merged in the sidebar).
+    getCvSkills(cvId)
+      .then((skills) => setCvSkills(skills))
+      .catch(() => {
+        /* sidebar falls back to the setup-form skills only */
+      });
   }
 
   async function beginInterview(cvId: number, modeOverride?: InterviewMode) {
@@ -1118,26 +1089,6 @@ export default function LiveInterview() {
     callRef.current?.setMuted(!next);
   }
 
-  /** Results → PDF file (jsPDF is loaded only when he asks for it). */
-  async function downloadResultsPdf() {
-    if (!result) return;
-    try {
-      const m = await import("../lib/resultsPdf");
-      const blob = m.resultsPdfToBlob(m.buildResultsPdf(result));
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = m.resultsPdfFilename();
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast("Results PDF downloaded", "ok");
-    } catch {
-      showToast("Could not make the PDF. Try again.", "error");
-    }
-  }
-
   /** Blocked mic → switch to Text only and start straight away. */
   function switchToText() {
     pickMode("text");
@@ -1196,7 +1147,6 @@ export default function LiveInterview() {
       sessionRef.current = null;
       setResult(r);
       setFinishFailed(false);
-      setPanel("jobs");
       setStage("end");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load your next steps.");
@@ -1308,29 +1258,11 @@ export default function LiveInterview() {
     setChat([]);
     setResult(null);
     setFinishFailed(false);
-    setPanel(null);
     setError(null);
     setNote(null);
     setProvider(null);
     setOrb("idle");
     setStage("upload");
-  }
-
-  async function openCvBuilder(cvIdOverride?: number | null) {
-    const cvId = cvIdOverride ?? cvIdRef.current;
-    if (!cvId) {
-      navigate("/cv-builder");
-      return;
-    }
-    setBusyCv(true);
-    try {
-      const docId = await importToCvBuilder(cvId);
-      navigate(`/cv-builder?doc=${docId}`);
-    } catch {
-      navigate("/cv-builder");
-    } finally {
-      setBusyCv(false);
-    }
   }
 
   /** A typed answer — counts exactly like a spoken one. */
@@ -1364,17 +1296,13 @@ export default function LiveInterview() {
     <div className="li-root" ref={rootRef}>
       {/* Shared site header; during the call it carries the call chips
           and hides the account menu so nobody logs out mid-interview. */}
-      <SiteHeader onBrandClick={stage === "interview" ? undefined : resetAll} hideAccount={stage === "interview"}>
-        {stage === "interview" && (
-          <span className="li-chip li-chip-muted" aria-label="Call time">
-            {formatClock(seconds)}
-          </span>
-        )}
-        {stage === "interview" && (
-          <span className="li-chip li-chip-muted" title="Chosen on the start screen">
-            {COACH_MODES.find((m) => m.id === coachMode)?.short}
-          </span>
-        )}
+      {/* During the call the navbar keeps only the logo, the theme
+          button and the profile icon (2026-12-21) — no mode label, no
+          timer; those live in the right-side section. */}
+      <SiteHeader
+        onBrandClick={stage === "interview" ? undefined : resetAll}
+        minimal={stage === "interview"}
+      >
         {provider === "template" && stage !== "upload" && (
           <span className="li-chip li-chip-muted" title="Add GEMINI_API_KEY in .env for the real AI interviewer">
             Template mode
@@ -1578,6 +1506,7 @@ export default function LiveInterview() {
                 clock={formatClock(seconds)}
                 chat={chat}
                 cvSkills={cvSkills}
+                setupSkills={modeSetup?.skills ?? []}
                 micStatus={!usesVoice(interviewMode) ? "Text only — no microphone" : micOn ? "Microphone on" : "Microphone muted"}
                 online={online}
                 onEnd={() => void finish()}
@@ -1595,34 +1524,13 @@ export default function LiveInterview() {
         )}
 
         {stage === "end" && (
-          <div className="li-content">
+          <div className="li-content li-result">
             <h1 className="li-title li-title-end" style={{ fontSize: "clamp(34px, 5vw, 64px)" }}>
-              <span className="li-title-soft">{result?.mode === "friend" || result?.mode === "teach" ? "Nice chat!" : "Your next step"}</span>
+              <span className="li-title-soft">{result?.mode === "friend" || result?.mode === "teach" ? "Nice chat!" : "Your result"}</span>
               <br />
               {result?.mode === "teach" ? "Your English guidance" : result?.mode === "friend" ? "English tips" : result?.targetRole || "Results"}
             </h1>
             {error && <div className="li-error" role="alert">{error}</div>}
-            {(() => {
-              const o = resultOverview(result);
-              if (!o) return null;
-              return (
-                <div className="li-overview" aria-label="Result overview">
-                  <div><strong>{o.toLearn}</strong><span>skills to learn</span></div>
-                  {o.topMatch !== null && (
-                    <div><strong>{o.topMatch}%</strong><span>best job match</span></div>
-                  )}
-                </div>
-              );
-            })()}
-            {result && (
-              <ScoreCards
-                cards={scoreCards(result)}
-                comparison={comparisonText(readinessOf(result), previousResult(allPast, sessionRef.current))}
-              />
-            )}
-            {result && voiceMode === "live" && sessionRef.current && result.mode !== "friend" && (
-              <AnswerReplay sessionId={sessionRef.current} answerCount={Math.max(answerIdxRef.current, 1)} />
-            )}
             {finishFailed && (
               <button type="button" className="li-pill li-retry" onClick={() => void retryFinish()}>
                 Try again
@@ -1634,248 +1542,209 @@ export default function LiveInterview() {
             {result && result.saved === false && result.source !== "cv" && (
               <div className="li-note">This result could not be saved — run <code>pnpm db:migrate</code> once, then restart.</div>
             )}
-            <div className="li-icons">
-              {result?.mode !== "friend" && result?.mode !== "teach" && (
-              <button
-                type="button"
-                className="li-icon-btn"
-                aria-label="Job recommendations"
-                data-tip="Jobs"
-                aria-pressed={panel === "jobs"}
-                onClick={() => setPanel(panel === "jobs" ? null : "jobs")}
-              >
-                <IconJobs />
+
+            {result && (
+              <>
+                {/* Time taken + questions, from the real record. */}
+                <div className="li-overview" aria-label="Result overview">
+                  {formatDuration(result.durationSeconds ?? (seconds > 0 ? seconds : null)) && (
+                    <div>
+                      <strong>{formatDuration(result.durationSeconds ?? seconds)}</strong>
+                      <span>time taken</span>
+                    </div>
+                  )}
+                  <div>
+                    <strong>{result.answerFeedback?.length ?? result.speech?.answerCount ?? 0}</strong>
+                    <span>questions answered</span>
+                  </div>
+                  {resultOverview(result) && (
+                    <div>
+                      <strong>{resultOverview(result)!.toLearn}</strong>
+                      <span>skills to learn</span>
+                    </div>
+                  )}
+                </div>
+
+                <ScoreCards
+                  cards={scoreCards(result)}
+                  comparison={comparisonText(readinessOf(result), previousResult(allPast, sessionRef.current))}
+                />
+                {voiceMode === "live" && sessionRef.current && result.mode !== "friend" && (
+                  <AnswerReplay sessionId={sessionRef.current} answerCount={Math.max(answerIdxRef.current, 1)} />
+                )}
+
+                {/* CV gap: what is missing for this role. */}
+                {result.mode !== "friend" && result.mode !== "teach" && (
+                  <section className="li-panel" aria-label="CV gap">
+                    <h2 className="li-panel-title">Your CV gap{result.targetRole ? ` for ${result.targetRole}` : ""}</h2>
+                    {result.skillGap.length === 0 && (
+                      <div className="li-empty">No skill gap could be worked out yet — answer a few questions first.</div>
+                    )}
+                    {result.skillGap.length > 0 && (
+                      <div className="li-gap-bar" aria-hidden="true">
+                        {result.skillGap.map((x) => (
+                          <span key={x.skill} data-s={x.status} />
+                        ))}
+                      </div>
+                    )}
+                    {groupSkillGap(result.skillGap).map((g) => (
+                      <section className="li-gap-group" key={g.status}>
+                        <h3 className="li-gap-head" data-s={g.status}>
+                          {STATUS_TEXT[g.status]} <span>{g.items.length}</span>
+                        </h3>
+                        {g.items.map((x) => (
+                          <div className="li-gap-row" key={x.skill}>
+                            <strong>{x.skill}</strong>
+                            {x.tip && <small>{x.tip}</small>}
+                            {x.status === "missing" && (
+                              <a className="li-learn" href={freeLearnLink(x.skill)} target="_blank" rel="noopener noreferrer">
+                                Free course
+                              </a>
+                            )}
+                          </div>
+                        ))}
+                      </section>
+                    ))}
+                    {result.skillGap.length > 0 && (
+                      <div className="li-disclaimer">
+                        {result.disclaimer}
+                        {result.provider === "template" ? " (Template estimate — add GEMINI_API_KEY for an AI analysis.)" : ""}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Feedback: how the answers were. */}
+                <section className="li-panel" aria-label="Feedback">
+                  <h2 className="li-panel-title">Feedback — how you answered</h2>
+                  {speechRows(result.speech).length > 0 && (
+                    <dl className="li-speech">
+                      {speechRows(result.speech).map((r) => (
+                        <div key={r.label} title={r.note}>
+                          <dt>{r.label}</dt>
+                          <dd>{r.value}</dd>
+                          {r.note && <small>{r.note}</small>}
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {(result.answerFeedback ?? []).length === 0 && (
+                    <div className="li-empty">No answers to review yet — answer a few questions first.</div>
+                  )}
+                  {(result.answerFeedback ?? []).map((f) => (
+                    <article className="li-card li-feedback" key={f.n}>
+                      <h3>Answer {f.n}</h3>
+                      {f.question && <p className="li-fb-q">{f.question}</p>}
+                      <p className="li-fb-a">“{f.answer}”</p>
+                      <p><span className="li-why">Good: </span>{f.good}</p>
+                      <p><span className="li-why">Improve: </span>{f.improve}</p>
+                      {f.betterLine && <p><span className="li-why">Try saying: </span>{f.betterLine}</p>}
+                      <small className="li-fb-meta">
+                        {f.words} words · {f.fillers} fillers · STAR {f.starScore}/4
+                      </small>
+                    </article>
+                  ))}
+                  {(result.answerFeedback ?? []).length > 0 && (
+                    <div className="li-disclaimer">
+                      Counted from the text of your answers (no audio analysis).
+                      {result.answerFeedback!.some((f) => f.source === "template") ? " Template wording where the AI did not answer." : ""}
+                    </div>
+                  )}
+                </section>
+
+                {/* English check / guidance, when this mode produced it. */}
+                {result.englishCheck && (
+                  <section className="li-panel" aria-label={result.mode === "teach" ? "English guidance" : "English check"}>
+                    <h2 className="li-panel-title">{result.mode === "teach" ? "Your English guidance" : result.mode === "friend" ? "English tips from our chat" : "English check"}</h2>
+                    {result.englishCheck.items.length === 0 && (
+                      <div className="li-empty">
+                        {result.englishCheck.checkedAnswers === 0
+                          ? "No English answers to check."
+                          : result.englishCheck.source === "template"
+                            ? "The simple checks found no mistakes."
+                            : "No clear mistakes found — well done."}
+                      </div>
+                    )}
+                    {result.englishCheck.items.map((x, i) => (
+                      <article className="li-card li-feedback" key={i}>
+                        <h3>{ENGLISH_KIND_TEXT[x.kind] ?? "Sentence"}</h3>
+                        <p className="li-fb-a"><span className="li-why">You said: </span>“{x.said}”</p>
+                        <p><span className="li-why">Better: </span>{x.better}</p>
+                        <small className="li-fb-meta">{x.why}</small>
+                      </article>
+                    ))}
+                    {result.englishGuidance && (
+                      <>
+                        <article className="li-card li-feedback">
+                          <h3>Your weak areas</h3>
+                          <ul>
+                            {result.englishGuidance.weakAreas.map((w) => (
+                              <li key={w}>{w}</li>
+                            ))}
+                          </ul>
+                        </article>
+                        <article className="li-card li-feedback">
+                          <h3>Your improvement plan</h3>
+                          <ul>
+                            {result.englishGuidance.plan.map((w) => (
+                              <li key={w}>{w}</li>
+                            ))}
+                          </ul>
+                        </article>
+                      </>
+                    )}
+                    <div className="li-disclaimer">
+                      Only your own words are quoted.
+                      {result.englishCheck.skippedUrdu > 0
+                        ? ` ${result.englishCheck.skippedUrdu} Urdu answer${result.englishCheck.skippedUrdu === 1 ? " was" : "s were"} not grammar-checked.`
+                        : ""}
+                      {result.englishCheck.source === "template"
+                        ? " Simple rule checks only (common tense, article and filler mistakes) — add GEMINI_API_KEY for a full check."
+                        : ""}
+                    </div>
+                  </section>
+                )}
+
+                {/* Which questions were asked. */}
+                {(result.answerFeedback ?? []).some((f) => f.question) && (
+                  <section className="li-panel" aria-label="Questions asked">
+                    <h2 className="li-panel-title">Questions you were asked</h2>
+                    <ol className="li-questions">
+                      {(result.answerFeedback ?? [])
+                        .filter((f) => f.question)
+                        .map((f) => (
+                          <li key={f.n}>{f.question}</li>
+                        ))}
+                    </ol>
+                  </section>
+                )}
+
+                {/* Closing suggestion + what to practise next. */}
+                <section className="li-panel li-focus" aria-label="Suggestion">
+                  <h2 className="li-panel-title">Suggestion — focus on this</h2>
+                  <p className="li-focus-text">{focusSuggestion(result)}</p>
+                  <h3 className="li-focus-sub">Practise this next</h3>
+                  <ul className="li-practice-next">
+                    {practiceNext(result).map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                </section>
+              </>
+            )}
+
+            {/* Only two buttons at the bottom (2026-12-21). */}
+            <div className="li-result-actions">
+              <button type="button" className="li-pill" onClick={() => navigate("/practice")}>
+                Practice
               </button>
-              )}
-              {result?.mode !== "friend" && result?.mode !== "teach" && (
-              <button
-                type="button"
-                className="li-icon-btn"
-                aria-label="Skill gap"
-                data-tip="Skill gap"
-                aria-pressed={panel === "gap"}
-                onClick={() => setPanel(panel === "gap" ? null : "gap")}
-              >
-                <IconGap />
-              </button>
-              )}
-              {result?.mode !== "friend" && result?.mode !== "teach" && (
-              <button
-                type="button"
-                className="li-icon-btn"
-                aria-label="Answer feedback"
-                data-tip="Feedback"
-                aria-pressed={panel === "feedback"}
-                onClick={() => setPanel(panel === "feedback" ? null : "feedback")}
-              >
-                <IconFeedback />
-              </button>
-              )}
-              {result?.englishCheck && (
-                <button
-                  type="button"
-                  className="li-icon-btn"
-                  aria-label={result.mode === "teach" ? "English guidance" : result.mode === "friend" ? "English tips from our chat" : "English check"}
-                  data-tip={result.mode === "teach" ? "English guidance" : result.mode === "friend" ? "English tips" : "English check"}
-                  aria-pressed={panel === "english"}
-                  onClick={() => setPanel(panel === "english" ? null : "english")}
-                >
-                  <IconEnglish />
-                </button>
-              )}
-              <button
-                type="button"
-                className="li-icon-btn"
-                aria-label="Open CV Builder"
-                data-tip="CV Builder"
-                disabled={busyCv}
-                onClick={() => void openCvBuilder()}
-              >
-                <IconCv />
-              </button>
-              <button
-                type="button"
-                className="li-icon-btn"
-                aria-label="Download results as PDF"
-                data-tip="PDF"
-                disabled={!result}
-                onClick={() => void downloadResultsPdf()}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" />
-                </svg>
+              <button type="button" className="li-pill li-pill-ghost" onClick={() => navigate("/dashboard")}>
+                Home
               </button>
             </div>
-            {panel === "jobs" && (
-              <div className="li-panel" ref={panelRef}>
-                <h2 className="li-panel-title">Jobs that fit you</h2>
-                {(!result || result.jobs.length === 0) && (
-                  <div className="li-empty">{emptyPanelText("jobs", result !== null)}</div>
-                )}
-                {(result?.jobs ?? []).map((j) => (
-                  <article className="li-card" key={j.title}>
-                    <h3>
-                      {j.title}
-                      {typeof j.matchPercent === "number" && (
-                        <span className="li-match" title="Share of this role's core skills you have">{j.matchPercent}% match</span>
-                      )}
-                    </h3>
-                    <p><span className="li-why">Why it fits: </span>{j.reason}</p>
-                    {j.haveSkills.length > 0 && (
-                      <div className="li-chips">
-                        <span className="li-chips-label">You have</span>
-                        {j.haveSkills.map((x) => (
-                          <span className="li-chip" data-s="on-cv" key={x}>{x}</span>
-                        ))}
-                      </div>
-                    )}
-                    {j.learnSkills.length > 0 && (
-                      <div className="li-chips">
-                        <span className="li-chips-label">Learn next</span>
-                        {j.learnSkills.map((x) => (
-                          <span className="li-chip" data-s="missing" key={x}>{x}</span>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                ))}
-                {result && result.jobs.length > 0 && result.provider === "template" && (
-                  <div className="li-disclaimer">Matched from the words on your CV and in your answers (template).</div>
-                )}
-              </div>
-            )}
-            {panel === "gap" && (
-              <div className="li-panel" ref={panelRef}>
-                <h2 className="li-panel-title">Skill gap{result ? ` for ${result.targetRole}` : ""}</h2>
-                {(!result || result.skillGap.length === 0) && (
-                  <div className="li-empty">{emptyPanelText("gap", result !== null)}</div>
-                )}
-                {result && result.skillGap.length > 0 && (
-                  <div className="li-gap-bar" aria-hidden="true">
-                    {result.skillGap.map((x) => (
-                      <span key={x.skill} data-s={x.status} />
-                    ))}
-                  </div>
-                )}
-                {groupSkillGap(result?.skillGap ?? []).map((g) => (
-                  <section className="li-gap-group" key={g.status}>
-                    <h3 className="li-gap-head" data-s={g.status}>
-                      {STATUS_TEXT[g.status]} <span>{g.items.length}</span>
-                    </h3>
-                    {g.items.map((x) => (
-                      <div className="li-gap-row" key={x.skill}>
-                        <strong>{x.skill}</strong>
-                        {x.tip && <small>{x.tip}</small>}
-                        {x.status === "missing" && (
-                          <a className="li-learn" href={freeLearnLink(x.skill)} target="_blank" rel="noopener noreferrer">
-                            Free course
-                          </a>
-                        )}
-                      </div>
-                    ))}
-                  </section>
-                ))}
-                {result && result.skillGap.length > 0 && (
-                  <div className="li-disclaimer">
-                    {result.disclaimer}
-                    {result.provider === "template" ? " (Template estimate — add GEMINI_API_KEY for an AI analysis.)" : ""}
-                  </div>
-                )}
-              </div>
-            )}
-            {panel === "english" && result?.englishCheck && (
-              <div className="li-panel" ref={panelRef}>
-                <h2 className="li-panel-title">{result.mode === "teach" ? "Your English guidance" : result.mode === "friend" ? "English tips from our chat" : "English check"}</h2>
-                {result.englishCheck.items.length === 0 && (
-                  <div className="li-empty">
-                    {result.englishCheck.checkedAnswers === 0
-                      ? "No English answers to check."
-                      : result.englishCheck.source === "template"
-                        ? "The simple checks found no mistakes."
-                        : "No clear mistakes found — well done."}
-                  </div>
-                )}
-                {result.englishCheck.items.map((x, i) => (
-                  <article className="li-card li-feedback" key={i}>
-                    <h3>{ENGLISH_KIND_TEXT[x.kind] ?? "Sentence"}</h3>
-                    <p className="li-fb-a"><span className="li-why">You said: </span>“{x.said}”</p>
-                    <p><span className="li-why">Better: </span>{x.better}</p>
-                    <small className="li-fb-meta">{x.why}</small>
-                  </article>
-                ))}
-                {result.englishGuidance && (
-                  <>
-                    <article className="li-card li-feedback">
-                      <h3>Your weak areas</h3>
-                      <ul>
-                        {result.englishGuidance.weakAreas.map((w) => (
-                          <li key={w}>{w}</li>
-                        ))}
-                      </ul>
-                    </article>
-                    <article className="li-card li-feedback">
-                      <h3>Your improvement plan</h3>
-                      <ul>
-                        {result.englishGuidance.plan.map((w) => (
-                          <li key={w}>{w}</li>
-                        ))}
-                      </ul>
-                    </article>
-                  </>
-                )}
-                <div className="li-disclaimer">
-                  Only your own words are quoted.
-                  {result.englishCheck.skippedUrdu > 0
-                    ? ` ${result.englishCheck.skippedUrdu} Urdu answer${result.englishCheck.skippedUrdu === 1 ? " was" : "s were"} not grammar-checked.`
-                    : ""}
-                  {result.englishCheck.source === "template"
-                    ? " Simple rule checks only (common tense, article and filler mistakes) — add GEMINI_API_KEY for a full check."
-                    : ""}
-                </div>
-              </div>
-            )}
-            {panel === "feedback" && (
-              <div className="li-panel" ref={panelRef}>
-                <h2 className="li-panel-title">How you answered</h2>
-                {speechRows(result?.speech).length > 0 && (
-                  <dl className="li-speech">
-                    {speechRows(result?.speech).map((r) => (
-                      <div key={r.label} title={r.note}>
-                        <dt>{r.label}</dt>
-                        <dd>{r.value}</dd>
-                        {r.note && <small>{r.note}</small>}
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {(result?.answerFeedback ?? []).length === 0 && (
-                  <div className="li-empty">
-                    {result ? "No answers to review yet — answer a few questions first." : emptyPanelText("jobs", false)}
-                  </div>
-                )}
-                {(result?.answerFeedback ?? []).map((f) => (
-                  <article className="li-card li-feedback" key={f.n}>
-                    <h3>Answer {f.n}</h3>
-                    {f.question && <p className="li-fb-q">{f.question}</p>}
-                    <p className="li-fb-a">“{f.answer}”</p>
-                    <p><span className="li-why">Good: </span>{f.good}</p>
-                    <p><span className="li-why">Improve: </span>{f.improve}</p>
-                    {f.betterLine && <p><span className="li-why">Try saying: </span>{f.betterLine}</p>}
-                    <small className="li-fb-meta">
-                      {f.words} words · {f.fillers} fillers · STAR {f.starScore}/4
-                    </small>
-                  </article>
-                ))}
-                {result && (result.answerFeedback ?? []).length > 0 && (
-                  <div className="li-disclaimer">
-                    Counted from the text of your answers (no audio analysis).
-                    {result.answerFeedback!.some((f) => f.source === "template") ? " Template wording where the AI did not answer." : ""}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
+
       </main>
 
       {(stage === "upload" || stage === "end") && <SiteFooter />}

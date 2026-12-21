@@ -239,6 +239,22 @@ export function summarizeResult(row: LiveInterviewResult): ResultSummary {
 export const RESULTS_LIST_LIMIT = 20;
 
 /**
+ * Pure: session length in seconds from two timestamps (2026-12-21
+ * result redesign — "how much time did you take"). Null when either
+ * end is unknown or the span makes no sense.
+ */
+export function durationSecondsBetween(
+  start: Date | string | null | undefined,
+  end: Date | string | null | undefined
+): number | null {
+  if (!start || !end) return null;
+  const a = start instanceof Date ? start.getTime() : Date.parse(start);
+  const b = end instanceof Date ? end.getTime() : Date.parse(end);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+  return Math.round((b - a) / 1000);
+}
+
+/**
  * Fix 2026-11-29 ("signal timed out"): the Gemini analysis on the end
  * screen gets at most FINISH_AI_PER_MODEL_MS per model and
  * FINISH_AI_TOTAL_MS overall, then the template answer is used. The
@@ -895,6 +911,9 @@ router.post(
       coachMode: coachModeFromTitle(session.title),
       chosenRole: targetRoleFromTitle(session.title),
     });
+    // Result redesign (2026-12-21): how long the session took, saved
+    // inside the result JSON (no new column/migration).
+    result.durationSeconds = durationSecondsBetween(session.createdAt, new Date());
     // Fix P0-2 (2026-11-29): save it, so the end screen is not lost.
     // A save failure (e.g. migration 0017 not run yet) must not hide the
     // result from the candidate: log it and report saved=false.
@@ -982,7 +1001,18 @@ router.get(
       res.status(404).json({ error: "Result not found." });
       return;
     }
-    res.json({ result: { ...saved, resultId: row.id, saved: true }, cvId: row.cvId ?? null, summary: summarizeResult(row) });
+    // Older saved results have no durationSeconds: derive it from the
+    // session start and the result save time (both real records).
+    let durationSeconds = saved.durationSeconds ?? null;
+    if (durationSeconds === null) {
+      const session = await store.findSession(row.conversationId).catch(() => null);
+      durationSeconds = durationSecondsBetween(session?.createdAt, row.createdAt);
+    }
+    res.json({
+      result: { ...saved, durationSeconds, resultId: row.id, saved: true },
+      cvId: row.cvId ?? null,
+      summary: summarizeResult(row),
+    });
   })
 );
 

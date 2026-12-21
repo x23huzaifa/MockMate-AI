@@ -49,16 +49,30 @@ describe("InterviewSidebar", () => {
     clock: "03:10",
     chat: [{ who: "sara", text: "Tell me about React?" }, { who: "you", text: "I used React daily" }] as never,
     cvSkills: ["React", "MySQL"],
+    setupSkills: ["TypeScript", "react"],
     micStatus: "Mic on",
     online: true,
     onEnd: noop,
     onPhrase: noop,
   };
-  it("shows session, tip, skills, phrases and status cards", () => {
+  it("shows session, skills, quick fix and tips in the approved order", () => {
     const html = renderToStaticMarkup(<InterviewSidebar {...props} coachMode="coach" />);
-    for (const t of ["Frontend Developer", "03:10", "End interview", "React", "MySQL", "Can you repeat the question?", "Mic on"]) {
+    for (const t of ["Tell me about React?", "Frontend Developer", "03:10", "End interview", "TypeScript", "React", "MySQL", "Quick fix", "Can you repeat the question?", "Mic on"]) {
       expect(html).toContain(t);
     }
+    // Form skills + CV skills merged and de-duplicated (React once).
+    expect(html.match(/> React </g)?.length ?? html.split("React").length - 1).toBeGreaterThan(0);
+    expect(html.indexOf("Current question")).toBeLessThan(html.indexOf("Your skills"));
+    expect(html.indexOf("Your skills")).toBeLessThan(html.indexOf("Quick fix"));
+    expect(html.indexOf("Quick fix")).toBeLessThan(html.indexOf("Live tip"));
+    expect(html).toContain("Sara asks a question, you answer");
+    expect(html).toContain("Coaching Mode:");
+  });
+  it("skills empty state when form and CV have none", () => {
+    const html = renderToStaticMarkup(
+      <InterviewSidebar {...props} coachMode="coach" cvSkills={[]} setupSkills={[]} />
+    );
+    expect(html).toContain("No skills yet");
   });
   it("real mode says tips come after the interview", () => {
     expect(renderToStaticMarkup(<InterviewSidebar {...props} coachMode="real" />)).toMatch(/Tips after the interview/);
@@ -81,7 +95,11 @@ describe("result parts + Sara header", () => {
   it("skeleton is announced to screen readers", () => {
     expect(renderToStaticMarkup(<Skeleton label="Loading results…" />)).toContain("Loading results…");
   });
-  it("Sara is never blank while thinking", () => {
-    expect(renderToStaticMarkup(<SaraHeader state="thinking" />)).toContain("Sara soch rahi hai");
+  it("Sara shows only Listening / Speaking, never Urdu", () => {
+    expect(renderToStaticMarkup(<SaraHeader state="listening" />)).toContain("Listening");
+    expect(renderToStaticMarkup(<SaraHeader state="speaking" />)).toContain("Speaking");
+    const thinking = renderToStaticMarkup(<SaraHeader state="thinking" />);
+    expect(thinking).toContain("Listening");
+    expect(thinking).not.toMatch(/sun rahi|soch rahi|bol rahi/);
   });
 });

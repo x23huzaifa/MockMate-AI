@@ -78,3 +78,51 @@ export function insertPhrase(current: string, phrase: string): string {
   const t = current.trimEnd();
   return t ? `${t} ${phrase}` : phrase;
 }
+
+/**
+ * Skills shown in the sidebar (2026-12-21): exactly the skills the user
+ * filled in the setup form PLUS every skill extracted from their CV,
+ * de-duplicated case-insensitively (form spelling wins, form order
+ * first). Real data only — nothing is invented.
+ */
+export function mergeSkills(
+  formSkills: readonly string[],
+  cvSkills: readonly string[]
+): Array<{ skill: string; source: "form" | "cv" }> {
+  const seen = new Set<string>();
+  const out: Array<{ skill: string; source: "form" | "cv" }> = [];
+  const add = (raw: string, source: "form" | "cv") => {
+    const skill = raw.trim();
+    if (!skill) return;
+    const key = skill.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ skill, source });
+  };
+  for (const s of formSkills) add(s, "form");
+  for (const s of cvSkills) add(s, "cv");
+  return out;
+}
+
+/** Sara's latest question line, or null before she has asked anything. */
+export function currentQuestion(chat: readonly ChatLine[]): string | null {
+  for (let i = chat.length - 1; i >= 0; i--) {
+    if (chat[i].who === "sara" && chat[i].text.trim()) return chat[i].text.trim();
+  }
+  return null;
+}
+
+/**
+ * What this mode is, in one plain line — shown in the Tips card at the
+ * BOTTOM of the sidebar (2026-12-21), not on top: the confirmation page
+ * already explained the mode before the session started.
+ */
+export function modeDescription(mode: CoachMode): string {
+  if (mode === "real")
+    return "Real Interview: Sara interviews you like a real panel — no hints during the call, full feedback at the end.";
+  if (mode === "teach")
+    return "English Spoken and Communication: a friendly talk with Sara — she corrects your sentences and words as you speak.";
+  if (mode === "friend")
+    return "Friendly Talk: a relaxed chat with Sara, with English tips along the way.";
+  return "Coaching Mode: Sara teaches first, then practises with you and gives feedback after each answer.";
+}

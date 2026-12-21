@@ -921,6 +921,12 @@ export interface LiveInterviewResultJson {
     betterLine?: string;
     source: "gemini" | "template";
   }>;
+  /**
+   * How long the session ran, in seconds (2026-12-21 result redesign):
+   * session start (chat_conversations.createdAt) to finish. Stored in
+   * the result JSON, so no new column/migration. Older results: absent.
+   */
+  durationSeconds?: number | null;
 }
 
 export const liveInterviewResults = mysqlTable(

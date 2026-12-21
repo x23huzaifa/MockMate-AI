@@ -20,12 +20,20 @@ export default function SiteHeader({
   onBrandClick,
   hideAccount = false,
   landing = false,
+  minimal = false,
 }: {
   children?: ReactNode;
   onBrandClick?: () => void;
   hideAccount?: boolean;
   /** Landing page: anchor links to its sections + one bright Get started. */
   landing?: boolean;
+  /**
+   * Live interview call bar (2026-12-21): logo, theme button and the
+   * profile/account icon only — no nav links, no Help chip, no mode or
+   * timer chips. Children (e.g. the "Tap for sound" rescue button)
+   * still render.
+   */
+  minimal?: boolean;
 }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -42,7 +50,7 @@ export default function SiteHeader({
       ) : (
         <BrandLogo to={user ? "/dashboard" : "/"} onClick={onBrandClick} />
       )}
-      {!user && landing && (
+      {!minimal && !user && landing && (
         <nav className="mm-nav" aria-label="Landing sections">
           <a href="#how">How it works</a>
           <a href="#feedback">Feedback</a>
@@ -51,7 +59,7 @@ export default function SiteHeader({
           <a href="#faq">FAQ</a>
         </nav>
       )}
-      {!user && !landing && (
+      {!minimal && !user && !landing && (
         <nav className="mm-nav" aria-label="Main">
           <NavLink to="/features">Features</NavLink>
           <NavLink to="/how-it-works">How it works</NavLink>
@@ -59,7 +67,7 @@ export default function SiteHeader({
           <NavLink to="/help">Help</NavLink>
         </nav>
       )}
-      {user && !hideAccount && (
+      {user && !hideAccount && !minimal && (
         <nav className="mm-app-nav" aria-label="App">
           <Link
             to="/dashboard"
@@ -96,7 +104,7 @@ export default function SiteHeader({
       )}
       <div className="li-top-actions">
         {children}
-        {user && !hideAccount && (
+        {user && !hideAccount && !minimal && (
           <Link to="/help" className="li-chip li-chip-icon" aria-label="Help and FAQ" title="Help">
             ?
           </Link>
