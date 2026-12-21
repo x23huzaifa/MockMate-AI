@@ -15,6 +15,10 @@ import {
   candidateFirstName,
   cleanJobDescription,
   cleanPracticeFocus,
+  cleanSessionSkills,
+  parsePositionLevel,
+  parseSessionLanguage,
+  sessionSetupInstruction,
   practiceFocusInstruction,
   createEndMarkerFilter,
   detectTurnLanguage,
@@ -398,5 +402,42 @@ describe("end results: job cards + skill tips (2026-11-22)", () => {
     expect(cleanJobDescription("  hello\u0001world  ")).toBe("hello world");
     expect(cleanJobDescription(42)).toBe("");
     expect(cleanPracticeFocus("a\nb <script>")).toBe("a b script");
+  });
+  it("setup form reaches Sara: coaching curriculum, level, language, skills (2026-12-21)", () => {
+    const setup = {
+      targetJob: "Frontend Developer",
+      positionLevel: "internship",
+      sessionLanguage: "mix",
+      sessionSkills: ["React", "TypeScript"],
+      currentJobTitle: "Student",
+      company: "",
+    };
+    const coach = sessionSetupInstruction(setup, "coach");
+    expect(coach).toContain("Position level chosen on the setup form: Internship");
+    expect(coach).toContain("English + Roman Urdu mix");
+    expect(coach).toContain("React, TypeScript");
+    expect(coach).toContain("two-minute elevator pitch");
+    expect(coach).toContain("STAR answers");
+    expect(coach).toContain("teach, do not test");
+    const real = sessionSetupInstruction(
+      { ...setup, positionLevel: "manager", sessionLanguage: "urdu", company: "TechNova" },
+      "real"
+    );
+    expect(real).toContain("Manager");
+    expect(real).toContain("Session language chosen on the setup form: Urdu");
+    expect(real).toContain("Required skills for this job");
+    expect(real).toContain("No hints, no teaching");
+    expect(real).toContain("TechNova");
+    // Teach/friend and no-setup sessions get nothing extra.
+    expect(sessionSetupInstruction(setup, "teach")).toBe("");
+    expect(sessionSetupInstruction(setup, "friend")).toBe("");
+    expect(sessionSetupInstruction(null, "coach")).toBe("");
+    expect(parsePositionLevel("hr")).toBe("hr");
+    expect(parsePositionLevel("boss")).toBeNull();
+    expect(parseSessionLanguage("roman-urdu")).toBe("urdu");
+    expect(parseSessionLanguage("french")).toBeNull();
+    expect(cleanSessionSkills([" React ", "react", 42, ""])).toEqual(["React"]);
+    const live = buildLiveSystemInstruction({ ...CTX, coachMode: "coach", setup });
+    expect(live).toContain("COACHING curriculum");
   });
 });

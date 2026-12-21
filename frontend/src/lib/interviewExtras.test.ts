@@ -3,8 +3,11 @@ import {
   COACH_MODES,
   addSpokenAnswer,
   chatFromTurns,
+  POSITION_LEVELS,
+  SESSION_LANGUAGES,
   parseCoachMode,
   parseInterviewMode,
+  parseModeSetup,
   parseSavedSession,
   replaceLastSara,
   showsTypeBox,
@@ -65,5 +68,45 @@ describe("Hindi-script replace + timing + speech rows", () => {
     const rows = speechRows({ answerCount: 2, wordCount: 40, fillerCount: 1, fillerPer100Words: 2.5, wordsPerMinute: null });
     expect(rows.find((r) => r.label === "Speaking pace")?.value).toBe("not measured");
     expect(speechRows({ answerCount: 0, wordCount: 0, fillerCount: 0, fillerPer100Words: 0 })).toEqual([]);
+  });
+});
+
+describe("mode setup forms (2026-12-21)", () => {
+  it("position levels and languages are the agreed dropdowns", () => {
+    expect(POSITION_LEVELS.map((l) => l.label)).toEqual([
+      "Internship",
+      "Junior",
+      "Mid-level / Experienced",
+      "HR",
+      "Manager",
+    ]);
+    expect(SESSION_LANGUAGES.map((l) => l.label)).toEqual([
+      "English",
+      "Urdu",
+      "English + Roman Urdu mix",
+    ]);
+  });
+  it("a stored setup form parses; broken or teach/friend data does not", () => {
+    const good = JSON.stringify({
+      mode: "real",
+      cvId: 7,
+      cvName: "cv.pdf",
+      targetJob: "Frontend Developer",
+      positionLevel: "junior",
+      language: "urdu",
+      skills: ["React"],
+      currentJobTitle: "Student",
+      company: "",
+      jobDescription: "We need React.",
+      focus: "Real interview",
+    });
+    expect(parseModeSetup(good)?.cvId).toBe(7);
+    expect(parseModeSetup(good)?.language).toBe("urdu");
+    expect(parseModeSetup(null)).toBeNull();
+    expect(parseModeSetup("{broken")).toBeNull();
+    expect(parseModeSetup(JSON.stringify({ mode: "teach", cvId: 7 }))).toBeNull();
+    expect(
+      parseModeSetup(JSON.stringify({ mode: "coach", cvId: 7, positionLevel: "boss", language: "urdu" }))
+    ).toBeNull();
   });
 });

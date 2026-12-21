@@ -57,7 +57,12 @@ import {
   targetRoleFromTitle,
   cleanJobDescription,
   cleanPracticeFocus,
+  cleanSessionSkills,
+  cleanSetupLine,
   cleanTargetRole,
+  parsePositionLevel,
+  parseSessionLanguage,
+  setupOfSession,
   parseCoachMode,
   sessionTitle,
   type CoachMode,
@@ -471,6 +476,18 @@ router.post(
       inputMode?: unknown;
       jobDescription?: unknown;
       practiceFocus?: unknown;
+      // Coaching / Real Interview setup form (2026-12-21). setupFlow
+      // marks a start that came through the form + confirmation card,
+      // so the required fields are enforced server-side too. Starts
+      // from the old Live Interview screen send no setupFlow and keep
+      // working exactly as before.
+      setupFlow?: unknown;
+      targetJob?: unknown;
+      positionLevel?: unknown;
+      sessionLanguage?: unknown;
+      sessionSkills?: unknown;
+      currentJobTitle?: unknown;
+      company?: unknown;
     };
     const coachMode = parseCoachMode(body.coachMode);
     // Job role he picked (optional) — kept in the title, like the mode.
@@ -483,13 +500,57 @@ router.post(
     // session so Sara's questions are tailored to them (migration 0021).
     const jobDescription = cleanJobDescription(body.jobDescription) || null;
     const practiceFocus = cleanPracticeFocus(body.practiceFocus) || null;
+    const setupFlow = body.setupFlow === true && (coachMode === "coach" || coachMode === "real");
+    const targetJob = cleanSetupLine(body.targetJob) || targetRole;
+    const positionLevel = parsePositionLevel(body.positionLevel);
+    const sessionLanguage = parseSessionLanguage(body.sessionLanguage);
+    const sessionSkills = cleanSessionSkills(body.sessionSkills);
+    const currentJobTitle = cleanSetupLine(body.currentJobTitle);
+    const company = cleanSetupLine(body.company);
+    if (setupFlow) {
+      const missing: string[] = [];
+      if (!targetJob) missing.push(coachMode === "real" ? "job title" : "target job");
+      if (!positionLevel) missing.push("position/level");
+      if (!sessionLanguage) missing.push("language");
+      if (coachMode === "real") {
+        if (!currentJobTitle) missing.push("current job title");
+        if (!jobDescription) missing.push("job description");
+        if (sessionSkills.length === 0) missing.push("required skills");
+      }
+      if (missing.length > 0) {
+        res.status(400).json({
+          error: `Please complete the setup form first — missing: ${missing.join(", ")}.`,
+          code: "SETUP_INCOMPLETE",
+        });
+        return;
+      }
+    }
     const sessionId = await store.createSession(
       userId,
-      sessionTitle(name, coachMode, targetRole),
+      sessionTitle(name, coachMode, targetRole || targetJob),
       inputMode,
-      { jobDescription, practiceFocus }
+      {
+        jobDescription,
+        practiceFocus,
+        sessionMode: setupFlow ? coachMode : null,
+        targetJob: setupFlow ? targetJob : null,
+        positionLevel: setupFlow ? positionLevel : null,
+        sessionLanguage: setupFlow ? sessionLanguage : null,
+        sessionSkills: setupFlow && sessionSkills.length > 0 ? sessionSkills : null,
+        currentJobTitle: setupFlow && currentJobTitle ? currentJobTitle : null,
+        company: setupFlow && company ? company : null,
+        cvId,
+      }
     );
-    res.status(201).json({ sessionId, candidateName: name, coachMode, targetRole, practiceFocus });
+    res.status(201).json({
+      sessionId,
+      candidateName: name,
+      coachMode,
+      targetRole,
+      practiceFocus,
+      positionLevel: setupFlow ? positionLevel : null,
+      sessionLanguage: setupFlow ? sessionLanguage : null,
+    });
   })
 );
 
@@ -626,6 +687,7 @@ router.post(
           jobDescription: session.jobDescription,
           practiceFocus: session.practiceFocus,
           candidateGoal: await store.loadCandidateGoal(userId),
+          setup: setupOfSession(session),
           turns,
           phase,
           language,

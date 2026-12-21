@@ -67,6 +67,33 @@ describe("practice page", () => {
     expect(setupSource).toContain("/live-interview?");
     expect(setupSource).toContain('next.set("job"');
   });
+
+  it("coaching + real interview have their own form and confirmation card (2026-12-21)", () => {
+    // Coaching form: profile skills + extra, target job, CV pick/upload.
+    expect(setupSource).toContain("Your skills (from your profile)");
+    expect(setupSource).toContain("Add extra skills for this session");
+    expect(setupSource).toContain("Upload CV from your laptop");
+    expect(setupSource).toContain("Your resumes");
+    // Real interview form: stricter, exact job-description label.
+    expect(setupSource).toContain("Paste the job description");
+    expect(setupSource).toContain("Current job title");
+    expect(setupSource).toContain("Your updated CV / resume (required)");
+    // Both: required position/level + language dropdowns.
+    expect(setupSource).toContain("Position / level you are preparing for");
+    expect(setupSource).toContain("Practice language — Sara replies in");
+    // Confirmation card: details/agenda left, requirements right.
+    expect(setupSource).toContain("Your role / agenda");
+    expect(setupSource).toContain("Session details");
+    expect(setupSource).toContain("Test microphone");
+    expect(setupSource).toContain("Keep your internet connected");
+    expect(setupSource).toContain("Start coaching with Sara");
+    expect(setupSource).toContain("Start real interview with Sara");
+    expect(setupSource).toContain('next.set("autostart", "1")');
+    // Excluded reference features stay out.
+    expect(setupSource).not.toContain("Cover letter");
+    expect(setupSource).not.toContain("Trivia");
+    expect(setupSource).not.toContain("minutes left");
+  });
 });
 
 describe("history page", () => {

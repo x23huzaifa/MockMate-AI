@@ -9,7 +9,7 @@
  */
 import { api, apiErrorMessage } from "./api";
 import { parseSseBuffer, pickLatestReadyCv, type CvListItem, type TurnLanguage } from "./liveInterview";
-import type { CoachMode, SpeechNumbers, SpokenTiming } from "./interviewExtras";
+import type { CoachMode, ModeSetup, SpeechNumbers, SpokenTiming } from "./interviewExtras";
 
 export interface UploadedCv {
   id: number;
@@ -63,8 +63,9 @@ export function startSession(
   coachMode: CoachMode = "coach",
   targetRole = "",
   inputMode: "voice" | "text" | "both" = "both",
-  extras: { jobDescription?: string; practiceFocus?: string } = {}
+  extras: { jobDescription?: string; practiceFocus?: string; setup?: ModeSetup | null } = {}
 ) {
+  const setup = extras.setup ?? null;
   return api<{ sessionId: number; candidateName: string; coachMode: CoachMode; targetRole: string }>(
     "/api/v1/live-interview/sessions",
     {
@@ -74,8 +75,21 @@ export function startSession(
         coachMode,
         targetRole,
         inputMode,
-        jobDescription: extras.jobDescription ?? "",
-        practiceFocus: extras.practiceFocus ?? "",
+        jobDescription: setup?.jobDescription || extras.jobDescription || "",
+        practiceFocus: setup?.focus || extras.practiceFocus || "",
+        // Setup-form flow: the server enforces the required fields and
+        // saves them with the session (migration 0024).
+        ...(setup
+          ? {
+              setupFlow: true,
+              targetJob: setup.targetJob,
+              positionLevel: setup.positionLevel,
+              sessionLanguage: setup.language,
+              sessionSkills: setup.skills,
+              currentJobTitle: setup.currentJobTitle,
+              company: setup.company,
+            }
+          : {}),
       }),
     }
   );

@@ -282,6 +282,10 @@ export interface ProfileInterview {
   date: string | null;
   inputMode: "voice" | "text" | "both" | null;
   coachMode: string | null;
+  /** Setup-form fields (migration 0024); null on older sessions. */
+  positionLevel: string | null;
+  sessionLanguage: string | null;
+  targetJob: string | null;
   score: number | null;
   status: "completed" | "in-progress";
   answerCount: number | null;
@@ -348,6 +352,9 @@ async function loadDashboard(userId: number) {
           ? s.inputMode
           : null,
       coachMode,
+      positionLevel: s.positionLevel ?? null,
+      sessionLanguage: s.sessionLanguage ?? null,
+      targetJob: s.targetJob ?? null,
       score: summary?.readiness ?? null,
       status: result ? "completed" : "in-progress",
       answerCount: summary?.answerCount ?? null,
@@ -391,6 +398,9 @@ async function loadDashboard(userId: number) {
         date: iso(s.completedAt ?? s.createdAt),
         inputMode: "text",
         coachMode: null,
+        positionLevel: null,
+        sessionLanguage: null,
+        targetJob: null,
         score: scores.length
           ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
           : null,
@@ -479,6 +489,10 @@ async function loadDashboard(userId: number) {
         title: d.title,
         template: d.template,
         targetRole: content?.targetRole ?? "",
+        // Setup form: a built resume made from an uploaded CV can be
+        // picked for a session through that CV; skills seed the form.
+        sourceCvId: typeof content?.sourceCvId === "number" ? content.sourceCvId : null,
+        skills: stringList(content?.skills),
         createdAt: iso(d.createdAt),
         updatedAt: iso(d.updatedAt),
       };

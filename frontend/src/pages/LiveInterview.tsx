@@ -97,8 +97,10 @@ import {
   MODE_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   addSpokenAnswer,
+  MODE_SETUP_STORAGE_KEY,
   chatFromTurns,
   parseCoachMode,
+  parseModeSetup,
   parseSavedSession,
   replaceLastSara,
   showsTypeBox,
@@ -106,6 +108,7 @@ import {
   usesVoice,
   type CoachMode,
   type InterviewMode,
+  type ModeSetup,
   type SavedSession,
   type SpokenTiming,
 } from "../lib/interviewExtras";
@@ -326,6 +329,18 @@ export default function LiveInterview() {
   // Practice page focus (?focus=) and saved job ad (?job=<id>): saved
   // with the session so Sara shapes her questions around them.
   const [practiceFocus] = useState<string>(() => (params.get("focus") ?? "").slice(0, 120));
+  // Coaching / Real Interview setup form (2026-12-21): filled on
+  // /interview-setup, confirmed on the confirmation card, handed over
+  // through sessionStorage. ?autostart=1&cv=<id> starts Sara at once.
+  const [modeSetup] = useState<ModeSetup | null>(() => {
+    if (params.get("autostart") !== "1") return null;
+    const setup = parseModeSetup(
+      safeStorage(() => window.sessionStorage.getItem(MODE_SETUP_STORAGE_KEY))
+    );
+    const cvParam = Number(params.get("cv"));
+    return setup && setup.cvId === cvParam ? setup : null;
+  });
+  const autostartRef = useRef(false);
   const [jobAd, setJobAd] = useState<{ title: string; description: string } | null>(null);
   useEffect(() => {
     const jobId = Number(params.get("job"));
@@ -1016,7 +1031,12 @@ export default function LiveInterview() {
     const s = await startSession(cvId, coachMode, targetRole.trim(), mode, {
       jobDescription: jobAd?.description ?? "",
       practiceFocus,
+      setup: modeSetup && modeSetup.cvId === cvId ? modeSetup : null,
     });
+    if (modeSetup) {
+      // One use only: a refresh must not start a second setup session.
+      safeStorage(() => window.sessionStorage.removeItem(MODE_SETUP_STORAGE_KEY));
+    }
     // Text only never opens the voice call.
     const live = usesVoice(mode) && (await liveStatus().then((st) => st.live, () => false));
     prepareCall(s.sessionId, cvId, mode);
@@ -1229,6 +1249,35 @@ export default function LiveInterview() {
       setNote(null);
     }
   }
+
+  // Confirmation card -> here: start Sara straight away with the
+  // setup form's CV (the mic was already tested on that card; a
+  // blocked mic still falls back through beginInterview's own check).
+  useEffect(() => {
+    if (!modeSetup || autostartRef.current || stage !== "upload") return;
+    autostartRef.current = true;
+    setParams({}, { replace: true });
+    setSavedCv({
+      id: modeSetup.cvId,
+      status: "ready",
+      originalFilename: modeSetup.cvName || "Your CV",
+      createdAt: new Date().toISOString(),
+    });
+    setError(null);
+    setStage("preparing");
+    setOrb("thinking");
+    setNote(
+      modeSetup.mode === "coach"
+        ? "Sara is getting your coaching session ready…"
+        : "Sara is getting your real interview ready…"
+    );
+    void beginInterview(modeSetup.cvId).catch((e) => {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      setStage("upload");
+      setOrb("idle");
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modeSetup, stage]);
 
   function enableSound() {
     unlockSpeech();

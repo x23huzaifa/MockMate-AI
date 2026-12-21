@@ -592,6 +592,19 @@ export const chatConversations = mysqlTable("chat_conversations", {
   jobDescription: text("jobDescription"),
   /** Practice-page focus, e.g. "Screening interview" (migration 0021). */
   practiceFocus: varchar("practiceFocus", { length: 120 }),
+  // Mode setup flows (migration 0024): the Coaching / Real Interview
+  // form the candidate filled before this session started. NULL on
+  // older rows and on sessions started without the setup form.
+  sessionMode: varchar("sessionMode", { length: 16 }),
+  targetJob: varchar("targetJob", { length: 255 }),
+  positionLevel: varchar("positionLevel", { length: 32 }),
+  sessionLanguage: varchar("sessionLanguage", { length: 32 }),
+  sessionSkills: json("sessionSkills").$type<string[] | null>(),
+  currentJobTitle: varchar("currentJobTitle", { length: 255 }),
+  company: varchar("company", { length: 255 }),
+  cvId: bigint("cvId", { mode: "number" }).references(() => cvs.id, {
+    onDelete: "set null",
+  }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },

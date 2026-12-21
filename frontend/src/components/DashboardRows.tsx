@@ -3,6 +3,7 @@
  * Resume). Data comes from GET /api/v1/profile — real rows only.
  */
 import { Link } from "react-router-dom";
+import { positionLevelLabel, sessionLanguageLabel } from "../lib/interviewExtras";
 
 export interface ProfileInterview {
   key: string;
@@ -13,6 +14,9 @@ export interface ProfileInterview {
   date: string | null;
   inputMode: "voice" | "text" | "both" | null;
   coachMode: string | null;
+  positionLevel?: string | null;
+  sessionLanguage?: string | null;
+  targetJob?: string | null;
   score: number | null;
   status: "completed" | "in-progress";
   answerCount: number | null;
@@ -33,6 +37,8 @@ export interface BuilderCv {
   title: string;
   template: string;
   targetRole: string;
+  sourceCvId?: number | null;
+  skills?: string[];
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -73,6 +79,12 @@ export function InterviewRow({ interview }: { interview: ProfileInterview }) {
         <span>
           {fmtDate(interview.date)} · {inputModeLabel(interview.inputMode)}
           {interview.coachMode ? ` · ${interview.coachMode} mode` : ""}
+          {positionLevelLabel(interview.positionLevel)
+            ? ` · ${positionLevelLabel(interview.positionLevel)}`
+            : ""}
+          {sessionLanguageLabel(interview.sessionLanguage)
+            ? ` · ${sessionLanguageLabel(interview.sessionLanguage)}`
+            : ""}
           {interview.answerCount !== null ? ` · ${interview.answerCount} answers` : ""} ·{" "}
           {interview.status === "completed" ? "Completed" : "Unfinished"}
         </span>

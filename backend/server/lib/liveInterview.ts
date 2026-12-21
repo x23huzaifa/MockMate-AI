@@ -116,6 +116,151 @@ export function coachModeInstruction(mode: CoachMode): string {
           : 'This session is in COACH mode (the candidate chose "Coach mode" on the start screen): after each real answer, coach briefly in easy words, as described in COACH mode above.';
   return `${line} ${SWITCH_LINE}`;
 }
+// ---- mode setup flows (Coaching / Real Interview forms, 2026-12-21) ----
+
+/** Position/level the candidate is preparing for (setup form dropdown). */
+export const POSITION_LEVELS = ["internship", "junior", "mid-level", "hr", "manager"] as const;
+export type PositionLevel = (typeof POSITION_LEVELS)[number];
+
+export const POSITION_LEVEL_LABELS: Record<PositionLevel, string> = {
+  internship: "Internship",
+  junior: "Junior",
+  "mid-level": "Mid-level / Experienced",
+  hr: "HR",
+  manager: "Manager",
+};
+
+/** Anything unknown means no level was chosen (setup form requires one). */
+export function parsePositionLevel(raw: unknown): PositionLevel | null {
+  return (POSITION_LEVELS as readonly string[]).includes(raw as string)
+    ? (raw as PositionLevel)
+    : null;
+}
+
+/** Language chosen on the setup form. */
+export const SESSION_LANGUAGES = ["english", "urdu", "mix"] as const;
+export type SessionLanguage = (typeof SESSION_LANGUAGES)[number];
+
+export function parseSessionLanguage(raw: unknown): SessionLanguage | null {
+  // Older Practice-page value for Urdu replies.
+  if (raw === "roman-urdu") return "urdu";
+  return (SESSION_LANGUAGES as readonly string[]).includes(raw as string)
+    ? (raw as SessionLanguage)
+    : null;
+}
+
+/** Clean a skills list from the setup form: short strings, no dupes. */
+export function cleanSessionSkills(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const s = item.replace(/[\r\n\t<>{}\[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (s && !out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+/** Clean a one-line setup field (job title, company, current title). */
+export function cleanSetupLine(raw: unknown, max = 255): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[\r\n\t<>{}\[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** The setup-form data saved with a session (migration 0024). */
+export interface SessionSetup {
+  targetJob?: string | null;
+  positionLevel?: string | null;
+  sessionLanguage?: string | null;
+  sessionSkills?: string[] | null;
+  currentJobTitle?: string | null;
+  company?: string | null;
+}
+
+/** Setup-form data from a saved session row, for Sara's prompt. */
+export function setupOfSession(session: {
+  targetJob?: string | null;
+  positionLevel?: string | null;
+  sessionLanguage?: string | null;
+  sessionSkills?: string[] | null;
+  currentJobTitle?: string | null;
+  company?: string | null;
+}): SessionSetup {
+  return {
+    targetJob: session.targetJob ?? null,
+    positionLevel: session.positionLevel ?? null,
+    sessionLanguage: session.sessionLanguage ?? null,
+    sessionSkills: Array.isArray(session.sessionSkills) ? session.sessionSkills : null,
+    currentJobTitle: session.currentJobTitle ?? null,
+    company: session.company ?? null,
+  };
+}
+
+const LEVEL_GUIDANCE: Record<PositionLevel, string> = {
+  internship:
+    "They are preparing for an INTERNSHIP: ask basic, friendly questions about their studies, projects and willingness to learn; explain terms simply and do not expect job experience.",
+  junior:
+    "They are preparing for a JUNIOR role: ask fundamentals and small practical tasks, check clear basics, and keep follow-ups gentle.",
+  "mid-level":
+    "They are preparing for a MID-LEVEL / EXPERIENCED role: ask deeper questions about real work, trade-offs, ownership and measurable results; follow up when answers stay vague.",
+  hr: "They are preparing for an HR position: ask about people skills, communication, conflict handling, hiring process and workplace situations more than deep technical detail.",
+  manager:
+    "They are preparing for a MANAGER position: ask leadership questions — team handling, planning, difficult decisions, mentoring and delivering results through others.",
+};
+
+/**
+ * Prompt lines from the setup form: level, language, skills, current
+ * title and company, plus the Coaching curriculum / Real Interview
+ * strictness. Empty string when no setup form was filled (old flow).
+ */
+export function sessionSetupInstruction(
+  setup: SessionSetup | null | undefined,
+  mode: CoachMode
+): string {
+  if (!setup || mode === "friend" || mode === "teach") return "";
+  const lines: string[] = [];
+  const level = parsePositionLevel(setup.positionLevel);
+  if (level) {
+    lines.push(
+      `Position level chosen on the setup form: ${POSITION_LEVEL_LABELS[level]}. ${LEVEL_GUIDANCE[level]} Pitch question difficulty and type to this level.`
+    );
+  }
+  const language = parseSessionLanguage(setup.sessionLanguage);
+  if (language === "english") {
+    lines.push("Session language chosen on the setup form: English. Speak and reply in simple, clear English unless the candidate clearly asks to switch.");
+  } else if (language === "urdu") {
+    lines.push("Session language chosen on the setup form: Urdu. Speak and reply in Urdu — Roman Urdu (English letters) when they write Roman Urdu, Urdu script when they write Urdu script; keep technical words in English. Never use Hindi (Devanagari) script.");
+  } else if (language === "mix") {
+    lines.push("Session language chosen on the setup form: English + Roman Urdu mix. Reply in the same natural English and Roman Urdu mix the candidate uses, keeping technical words in English.");
+  }
+  const skills = cleanSessionSkills(setup.sessionSkills ?? []);
+  if (skills.length > 0) {
+    lines.push(
+      mode === "real"
+        ? `Required skills for this job (from the setup form): ${skills.join(", ")}. Probe these skills against the job description and CV; check what they can actually do with each one.`
+        : `Skills the candidate wants to practise (profile skills plus any they added on the setup form): ${skills.join(", ")}. Coach them on explaining these skills clearly with examples from their CV.`
+    );
+  }
+  const current = cleanSetupLine(setup.currentJobTitle);
+  if (current) lines.push(`Candidate's current job title (setup form): "${current}".`);
+  const company = cleanSetupLine(setup.company);
+  if (company && mode === "real") {
+    lines.push(`Company this real interview is for (setup form): "${company}". You may refer to it naturally; do not invent facts about the company.`);
+  }
+  if (mode === "coach") {
+    lines.push(
+      "COACHING curriculum for this session — teach, do not test: work through the topics that fit this candidate, one at a time: (1) a two-minute elevator pitch; (2) introduction / \"Tell me about yourself\" in present, past, future order; (3) explaining their CV, projects and skills clearly; (4) common HR questions — strengths, weaknesses, \"Why should we hire you?\", salary expectations; (5) STAR answers (Situation, Task, Action, Result) for experience questions; (6) technical questions explained in simple words. For every topic: explain it briefly in easy words, give one short example line built from THEIR CV and target job, ask them to practise it in their own words, then give immediate feedback — what was good, what was weak, and the exact better line — and ask them to retry when the answer was weak. Use their saved profile goal: a student needs more introduction and project coaching; an employed candidate needs more experience and STAR coaching."
+    );
+  }
+  if (mode === "real") {
+    lines.push(
+      "REAL INTERVIEW strictness for this session: this is not practice coaching. Base every question on the job description, the CV and the required skills together. No hints, no teaching, no corrections and no feedback during the interview; react only like a real interviewer, with realistic follow-ups when an answer is vague or does not match the CV or the job description. The English check of their answers stays on the results screen."
+    );
+  }
+  return lines.join("\n");
+}
+
 /** The model appends this when the interview is over; never shown. */
 export const LIVE_END_MARKER = "[[END_INTERVIEW]]";
 
@@ -442,6 +587,8 @@ interface InterviewContext {
   practiceFocus?: string | null;
   /** Saved My Profile goal line (status, industry, skills…), if any. */
   candidateGoal?: string;
+  /** Coaching / Real Interview setup-form data (migration 0024). */
+  setup?: SessionSetup | null;
 }
 
 function interviewContext(c: InterviewContext): string {
@@ -454,6 +601,7 @@ function interviewContext(c: InterviewContext): string {
       ? `Candidate's saved profile goal (their own words from My Profile): ${c.candidateGoal}. Coach and question them towards this goal and pitch difficulty to their experience level; never read this line back to them.`
       : "",
     coachModeInstruction(c.coachMode ?? "coach"),
+    sessionSetupInstruction(c.setup, c.coachMode ?? "coach"),
     roleInstruction(c.targetRole, c.coachMode ?? "coach"),
     practiceFocusInstruction(c.practiceFocus, c.coachMode ?? "coach"),
     c.jobDescription

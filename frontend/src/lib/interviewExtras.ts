@@ -218,3 +218,84 @@ export function roleSuggestions(headline: string | null | undefined, skills: rea
   }
   return out;
 }
+
+// ---- Coaching / Real Interview setup forms (2026-12-21) -----------------
+
+/** Position/level dropdown on both setup forms (required). */
+export const POSITION_LEVELS = [
+  { id: "internship", label: "Internship" },
+  { id: "junior", label: "Junior" },
+  { id: "mid-level", label: "Mid-level / Experienced" },
+  { id: "hr", label: "HR" },
+  { id: "manager", label: "Manager" },
+] as const;
+export type PositionLevel = (typeof POSITION_LEVELS)[number]["id"];
+
+export function positionLevelLabel(id: string | null | undefined): string {
+  return POSITION_LEVELS.find((l) => l.id === id)?.label ?? "";
+}
+
+/** Session language on both setup forms (required). */
+export const SESSION_LANGUAGES = [
+  { id: "english", label: "English" },
+  { id: "urdu", label: "Urdu" },
+  { id: "mix", label: "English + Roman Urdu mix" },
+] as const;
+export type SessionLanguage = (typeof SESSION_LANGUAGES)[number]["id"];
+
+export function sessionLanguageLabel(id: string | null | undefined): string {
+  if (id === "roman-urdu") return "Urdu";
+  return SESSION_LANGUAGES.find((l) => l.id === id)?.label ?? "";
+}
+
+/**
+ * The filled setup form, handed from /interview-setup (after the
+ * confirmation card) to the Live Interview page through sessionStorage
+ * so the job description never sits in the URL. The server saves it
+ * with the session (migration 0024) when the session starts.
+ */
+export interface ModeSetup {
+  mode: "coach" | "real";
+  cvId: number;
+  cvName: string;
+  targetJob: string;
+  positionLevel: PositionLevel;
+  language: SessionLanguage;
+  skills: string[];
+  currentJobTitle: string;
+  company: string;
+  jobDescription: string;
+  focus: string;
+}
+
+export const MODE_SETUP_STORAGE_KEY = "mm-mode-setup";
+
+/** Parse a stored setup form; null when missing or broken. */
+export function parseModeSetup(raw: string | null | undefined): ModeSetup | null {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as Record<string, unknown>;
+    const cvId = Number(o.cvId);
+    if ((o.mode !== "coach" && o.mode !== "real") || !Number.isInteger(cvId) || cvId <= 0) return null;
+    if (!POSITION_LEVELS.some((l) => l.id === o.positionLevel)) return null;
+    if (!SESSION_LANGUAGES.some((l) => l.id === o.language)) return null;
+    const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+    return {
+      mode: o.mode,
+      cvId,
+      cvName: str(o.cvName, 255),
+      targetJob: str(o.targetJob, 255),
+      positionLevel: o.positionLevel as PositionLevel,
+      language: o.language as SessionLanguage,
+      skills: Array.isArray(o.skills)
+        ? o.skills.filter((s): s is string => typeof s === "string").slice(0, 30)
+        : [],
+      currentJobTitle: str(o.currentJobTitle, 255),
+      company: str(o.company, 255),
+      jobDescription: str(o.jobDescription, 5000),
+      focus: str(o.focus, 120),
+    };
+  } catch {
+    return null;
+  }
+}

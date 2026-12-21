@@ -1,23 +1,46 @@
 /**
- * Pre-interview setup page (/interview-setup, 2026-12-21).
+ * Pre-interview setup page (/interview-setup).
  *
- * Practice cards land here first, like the reference site's start
- * screen: a heading saying what this interview is about, which job
- * and which of Sara's modes, a short disclaimer/requirements box,
- * then the job form (title, company, job ad, skills) and the
- * "Sara replies in" language choice that used to sit on the
- * Practice page. Starting saves the job (when an ad is pasted) and
- * opens the Live Interview with mode + role + focus + job ad, which
- * save with the session exactly as before (migration 0021).
- * "Built from job ads" — the user's real saved jobs — lives here
- * too, with restart and delete.
+ * Coaching Mode and Real Interview (2026-12-21) have their own setup
+ * flow: Practice card -> mode form -> confirmation card -> Live
+ * Interview, where Sara shows and the session starts with the form
+ * data in her prompt (saved with the session, migration 0024).
+ *
+ * - Coaching form: name + skills from the profile (extra skills can
+ *   be added), target job, position/level (required), CV upload or a
+ *   saved resume from Your resumes, language (required).
+ * - Real Interview form is stricter: job title, current job title,
+ *   target job, position/level, company (optional), "Paste the job
+ *   description", required skills, language and an updated CV are
+ *   all required (company excepted). The job also saves under
+ *   "Built from job ads" so it can be practised again.
+ * - Confirmation card: left = session details + "Your role / agenda",
+ *   right = requirements checklist (internet, microphone test,
+ *   language confirmed). Start is enabled only when confirmed.
+ *
+ * English Spoken (teach) and Friendly Talk (friend) keep the earlier
+ * setup behaviour unchanged — their forms will be discussed later:
+ * disclaimer, job-ad box, "Sara replies in", saved jobs, then the
+ * Live Interview.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { parseCoachMode, type CoachMode } from "../lib/interviewExtras";
-import type { SavedJob } from "../components/DashboardRows";
+import {
+  MODE_SETUP_STORAGE_KEY,
+  POSITION_LEVELS,
+  SESSION_LANGUAGES,
+  parseCoachMode,
+  positionLevelLabel,
+  sessionLanguageLabel,
+  type CoachMode,
+  type ModeSetup,
+  type PositionLevel,
+  type SessionLanguage,
+} from "../lib/interviewExtras";
+import { uploadCv } from "../lib/liveInterviewApi";
+import type { BuilderCv, SavedJob, UploadedCv } from "../components/DashboardRows";
 import { fmtDate } from "../components/DashboardRows";
 import SaveNotice from "../components/SaveNotice";
 import "./Profile.css";
@@ -26,12 +49,14 @@ import "./AppPages.css";
 const MODE_HEADINGS: Record<CoachMode, { label: string; about: string; note: string }> = {
   coach: {
     label: "Coaching Mode",
-    about: "Sara interviews you from your CV and coaches you after every answer, in easy words.",
-    note: "Hints and coaching are on: after each answer Sara tells you what was good and what to fix.",
+    about:
+      "Sara coaches you step by step: your two-minute elevator pitch, your introduction, CV and project answers, HR questions, STAR answers and technical questions in simple words.",
+    note: "Coaching is on: Sara explains, gives an example, you practise, and she gives feedback after every answer.",
   },
   real: {
     label: "Real Interview",
-    about: "A real-interview simulation with Sara, plus an English check at the end.",
+    about:
+      "A real-interview simulation with Sara, based on the job description, your CV and the required skills, plus an English check at the end.",
     note: "No hints during the interview, like the real thing. Your English mistakes are listed with corrections in the results.",
   },
   teach: {
@@ -46,12 +71,38 @@ const MODE_HEADINGS: Record<CoachMode, { label: string; about: string; note: str
   },
 };
 
+interface SetupProfile {
+  name: string;
+  firstName: string;
+  skills: string[];
+  targetRole: string;
+  currentJobTitle: string;
+  currentStatus: string;
+  industry: string;
+  experienceLevel: string;
+  mentorLanguage: string;
+  defaultCvId: number | null;
+}
+
 interface SetupData {
-  profile: { mentorLanguage: string };
+  profile: SetupProfile;
   savedJobs: SavedJob[];
+  uploadedCvs: UploadedCv[];
+  builderCvs: BuilderCv[];
 }
 
 type Tab = "build" | "saved";
+type Step = "form" | "confirm";
+type MicState = "untested" | "testing" | "ok" | "blocked" | "typing";
+
+function splitSkills(text: string): string[] {
+  const out: string[] = [];
+  for (const part of text.split(",")) {
+    const s = part.trim();
+    if (s && !out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out;
+}
 
 export default function InterviewSetup() {
   const navigate = useNavigate();
@@ -60,25 +111,65 @@ export default function InterviewSetup() {
   const heading = MODE_HEADINGS[mode];
   const cardTitle = (params.get("title") ?? "").slice(0, 80);
   const baseFocus = (params.get("focus") ?? "").slice(0, 120);
+  const isModeFlow = mode === "coach" || mode === "real";
 
   const [tab, setTab] = useState<Tab>("build");
+  const [step, setStep] = useState<Step>("form");
   const [language, setLanguage] = useState("english");
   const [data, setData] = useState<SetupData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // Earlier setup form (teach / friend, unchanged).
   const [title, setTitle] = useState((params.get("role") ?? "").slice(0, 80));
   const [company, setCompany] = useState("");
   const [description, setDescription] = useState("");
   const [skills, setSkills] = useState("");
 
+  // Coaching / Real Interview form.
+  const [name, setName] = useState("");
+  const [profileSkills, setProfileSkills] = useState<string[]>([]);
+  const [extraSkills, setExtraSkills] = useState("");
+  const [targetJob, setTargetJob] = useState((params.get("role") ?? "").slice(0, 120));
+  const [jobTitle, setJobTitle] = useState((params.get("role") ?? "").slice(0, 120));
+  const [currentJobTitle, setCurrentJobTitle] = useState("");
+  const [positionLevel, setPositionLevel] = useState<PositionLevel | "">("");
+  const [sessionLanguage, setSessionLanguage] = useState<SessionLanguage | "">("");
+  const [requiredSkills, setRequiredSkills] = useState("");
+  const [cvId, setCvId] = useState<number | null>(null);
+  const [cvName, setCvName] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Confirmation card requirements.
+  const [online, setOnline] = useState(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine
+  );
+  const [micState, setMicState] = useState<MicState>("untested");
+  const [micMessage, setMicMessage] = useState("");
+  const [languageConfirmed, setLanguageConfirmed] = useState(false);
+
   const load = useCallback(async () => {
     try {
       const loaded = await api<SetupData>("/api/v1/profile");
       setData(loaded);
-      if (["english", "roman-urdu", "mix"].includes(loaded.profile?.mentorLanguage)) {
-        setLanguage(loaded.profile.mentorLanguage);
+      const p = loaded.profile;
+      if (p) {
+        setName((prev) => prev || p.name || "");
+        setProfileSkills(Array.isArray(p.skills) ? p.skills : []);
+        setCurrentJobTitle((prev) => prev || p.currentJobTitle || "");
+        if (["english", "roman-urdu", "mix"].includes(p.mentorLanguage)) {
+          setLanguage(p.mentorLanguage);
+        }
+        // Preselect the default ready CV, else the newest ready one.
+        const ready = (loaded.uploadedCvs ?? []).filter((c) => c.status === "ready");
+        const chosen =
+          ready.find((c) => c.id === p.defaultCvId) ?? ready[0] ?? null;
+        if (chosen) {
+          setCvId((prev) => prev ?? chosen.id);
+          setCvName((prev) => prev || chosen.filename);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your saved jobs.");
@@ -89,12 +180,25 @@ export default function InterviewSetup() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
   function focusWithLanguage(fallback: string): string {
     const base = baseFocus || fallback;
     if (language === "roman-urdu") return `${base}; reply in Roman Urdu`;
     if (language === "mix") return `${base}; mix English and Roman Urdu like me`;
     return base;
   }
+
+  // ---- earlier flow (teach / friend) -------------------------------------
 
   function startInterview(job?: SavedJob) {
     const next = new URLSearchParams();
@@ -150,7 +254,181 @@ export default function InterviewSetup() {
     }
   }
 
+  // ---- Coaching / Real Interview flow ------------------------------------
+
+  const readyCvs = (data?.uploadedCvs ?? []).filter((c) => c.status === "ready");
+  const builderCvs = data?.builderCvs ?? [];
+  const coachingSkills = [...profileSkills, ...splitSkills(extraSkills)].filter(
+    (s, i, all) => all.findIndex((o) => o.toLowerCase() === s.toLowerCase()) === i
+  );
+
+  function pickCv(id: number, filename: string) {
+    setCvId(id);
+    setCvName(filename);
+    setError(null);
+  }
+
+  async function onCvFile(file: File | undefined) {
+    if (!file) return;
+    setBusy("cv-upload");
+    setError(null);
+    setUploadProgress(0);
+    try {
+      const uploaded = await uploadCv(file, setUploadProgress);
+      if (uploaded.status !== "ready") {
+        throw new Error(
+          uploaded.errorMessage ??
+            "We couldn't read this CV. Try the DOCX version of your CV."
+        );
+      }
+      pickCv(uploaded.id, uploaded.originalFilename);
+      setNotice("CV uploaded and selected for this session.");
+      await load();
+      pickCv(uploaded.id, uploaded.originalFilename);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "CV upload failed. Please try again.");
+    } finally {
+      setBusy(null);
+      setUploadProgress(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  /** Saved job picked on the "Built from job ads" tab fills the form. */
+  function useSavedJob(job: SavedJob) {
+    setJobTitle(job.title);
+    setTargetJob(job.title);
+    setCompany(job.company ?? "");
+    setDescription(job.description ?? "");
+    setRequiredSkills((job.requiredSkills ?? []).join(", "));
+    setTab("build");
+    setStep("form");
+    setNotice("Saved job loaded into the form. Check the details, then continue.");
+  }
+
+  function validateModeForm(): string | null {
+    if (mode === "coach") {
+      if (!name.trim()) return "Please write your name.";
+      if (!targetJob.trim()) return "Please write your target job.";
+    } else {
+      if (!jobTitle.trim()) return "Please write the job title.";
+      if (!currentJobTitle.trim()) return "Please write your current job title.";
+      if (!targetJob.trim()) return "Please write the target job this interview is for.";
+      if (!description.trim()) return "Please paste the job description.";
+      if (splitSkills(requiredSkills).length === 0)
+        return "Please write the required skills for this job.";
+    }
+    if (!positionLevel) return "Please choose the position / level you are preparing for.";
+    if (!sessionLanguage) return "Please choose the language for this session.";
+    if (cvId === null) {
+      return mode === "real"
+        ? "Please upload your updated CV, or select a saved resume. A real interview needs your CV."
+        : "Please upload your CV, or select a saved resume from Your resumes.";
+    }
+    return null;
+  }
+
+  function onModeFormSubmit(e: FormEvent) {
+    e.preventDefault();
+    const problem = validateModeForm();
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setStep("confirm");
+    window.scrollTo({ top: 0 });
+  }
+
+  async function testMicrophone() {
+    setMicState("testing");
+    setMicMessage("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicState("blocked");
+      setMicMessage(
+        "This browser cannot test the microphone. You can still start and type your answers."
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setMicState("ok");
+      setMicMessage("Microphone is working. Sara will be able to hear you.");
+    } catch {
+      setMicState("blocked");
+      setMicMessage(
+        "Microphone permission was blocked. Allow the microphone in your browser address bar, then test again — or choose to type your answers."
+      );
+    }
+  }
+
+  const requirementsMet =
+    online && languageConfirmed && (micState === "ok" || micState === "typing");
+
+  async function startModeSession() {
+    if (!requirementsMet || cvId === null || !positionLevel || !sessionLanguage) return;
+    if (mode !== "coach" && mode !== "real") return;
+    setBusy("start");
+    setError(null);
+    try {
+      // Real Interview: the job also saves under "Built from job ads".
+      if (mode === "real") {
+        await api("/api/v1/job-profiles", {
+          method: "POST",
+          body: JSON.stringify({
+            title: jobTitle.trim(),
+            company: company.trim() || null,
+            description: description.trim() || null,
+            requiredSkills: splitSkills(requiredSkills),
+          }),
+        });
+      }
+      const setup: ModeSetup = {
+        mode,
+        cvId,
+        cvName,
+        targetJob: targetJob.trim(),
+        positionLevel,
+        language: sessionLanguage,
+        skills: mode === "real" ? splitSkills(requiredSkills) : coachingSkills,
+        currentJobTitle: currentJobTitle.trim(),
+        company: company.trim(),
+        jobDescription: mode === "real" ? description.trim() : "",
+        focus: (baseFocus || `${heading.label} practice`).slice(0, 120),
+      };
+      try {
+        window.sessionStorage.setItem(MODE_SETUP_STORAGE_KEY, JSON.stringify(setup));
+      } catch {
+        /* storage blocked: Live Interview still opens with mode + role */
+      }
+      const next = new URLSearchParams();
+      next.set("mode", mode);
+      next.set("role", (mode === "real" ? jobTitle : targetJob).trim().slice(0, 80));
+      next.set("cv", String(cvId));
+      next.set("autostart", "1");
+      navigate(`/live-interview?${next.toString()}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start. Please try again.");
+      setBusy(null);
+    }
+  }
+
   const hasJobAd = title.trim().length > 0 && description.trim().length > 0;
+  const agenda =
+    mode === "coach"
+      ? [
+          "Sara explains one topic at a time in easy words, starting with your introduction and two-minute elevator pitch.",
+          "She gives an example line from your CV, then you practise it in your own words.",
+          "After every answer she tells you what was good, what was weak, and the better line to say.",
+          "Your role: speak or type your practice answers, and retry when Sara asks you to try again.",
+        ]
+      : [
+          "Sara runs the interview like a real interviewer for this job — no hints, no coaching during the session.",
+          "Questions come from the job description, your CV and the required skills, with follow-ups on your answers.",
+          "Your role: answer as you would in the real interview, in the language you confirmed.",
+          "When you finish, your results, score and English check save to History.",
+        ];
 
   return (
     <div className="mm-profile">
@@ -162,8 +440,13 @@ export default function InterviewSetup() {
           <h1>{cardTitle || heading.label}</h1>
           <p>
             {heading.about}
-            {title.trim() ? ` This session is for the ${title.trim()} job.` : ""} Mode:{" "}
-            {heading.label}.
+            {isModeFlow
+              ? step === "form"
+                ? " Fill this form first — then you will confirm the details before Sara starts."
+                : " Confirm the details and requirements — then Sara starts on the Live Interview page."
+              : title.trim()
+                ? ` This session is for the ${title.trim()} job. Mode: ${heading.label}.`
+                : ` Mode: ${heading.label}.`}
           </p>
         </div>
 
@@ -183,8 +466,8 @@ export default function InterviewSetup() {
               nothing is sent to any company.
             </li>
             <li>
-              Keep your CV ready: Sara asks from your CV, and from the job ad below if you paste
-              one.
+              Keep your CV ready: Sara asks from your CV
+              {mode === "real" ? ", the job description and the required skills" : ""}.
             </li>
             <li>
               You can answer by speaking or by typing. A quiet place and a working microphone
@@ -194,165 +477,632 @@ export default function InterviewSetup() {
           </ul>
         </section>
 
-        <section className="mm-dash-card" aria-label="Interview details">
-          <div className="mm-page-tabs" role="tablist" aria-label="Job interview">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "build"}
-              className="mm-page-tab"
-              onClick={() => setTab("build")}
-            >
-              Build from a job ad
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === "saved"}
-              className="mm-page-tab"
-              onClick={() => setTab("saved")}
-            >
-              Built from job ads
-              {data ? ` (${data.savedJobs.length})` : ""}
-            </button>
-          </div>
-
-          {tab === "build" ? (
-            <form onSubmit={(e) => void onStart(e)} noValidate>
-              <div className="mm-jobad-grid">
-                <div>
-                  <label className="mm-label" htmlFor="setup-title">
-                    Job title
-                  </label>
-                  <input
-                    id="setup-title"
-                    className="mm-input"
-                    value={title}
-                    maxLength={120}
-                    placeholder="e.g. Frontend Developer"
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="mm-label" htmlFor="setup-company">
-                    Company (optional)
-                  </label>
-                  <input
-                    id="setup-company"
-                    className="mm-input"
-                    value={company}
-                    maxLength={255}
-                    placeholder="e.g. TechNova"
-                    onChange={(e) => setCompany(e.target.value)}
-                  />
-                </div>
-                <div className="mm-jobad-wide">
-                  <label className="mm-label" htmlFor="setup-description">
-                    Paste the job ad (optional)
-                  </label>
-                  <textarea
-                    id="setup-description"
-                    className="mm-input"
-                    value={description}
-                    maxLength={5000}
-                    placeholder="Paste the job description here. Sara will ask questions from this ad and your CV together."
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
-                </div>
-                <div className="mm-jobad-wide">
-                  <label className="mm-label" htmlFor="setup-skills">
-                    Required skills (optional, comma separated)
-                  </label>
-                  <input
-                    id="setup-skills"
-                    className="mm-input"
-                    value={skills}
-                    placeholder="e.g. React, TypeScript, REST APIs"
-                    onChange={(e) => setSkills(e.target.value)}
-                  />
-                </div>
+        {isModeFlow && step === "confirm" ? (
+          <section className="mm-dash-card" aria-label="Confirm before you start">
+            <h2>
+              {mode === "coach" ? "Your coaching session" : "Your real interview"} — confirm
+              before you start
+            </h2>
+            <div className="mm-confirm-grid">
+              <div className="mm-confirm-left">
+                <h3>Session details</h3>
+                <dl className="mm-confirm-details">
+                  <div>
+                    <dt>Mode</dt>
+                    <dd>{heading.label}</dd>
+                  </div>
+                  <div>
+                    <dt>{mode === "real" ? "Job title" : "Target job"}</dt>
+                    <dd>{mode === "real" ? jobTitle.trim() : targetJob.trim()}</dd>
+                  </div>
+                  {mode === "real" && (
+                    <div>
+                      <dt>Target job</dt>
+                      <dd>{targetJob.trim()}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Position / level</dt>
+                    <dd>{positionLevelLabel(positionLevel)}</dd>
+                  </div>
+                  {mode === "real" && currentJobTitle.trim() && (
+                    <div>
+                      <dt>Your current job title</dt>
+                      <dd>{currentJobTitle.trim()}</dd>
+                    </div>
+                  )}
+                  {mode === "real" && company.trim() && (
+                    <div>
+                      <dt>Company</dt>
+                      <dd>{company.trim()}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>CV selected</dt>
+                    <dd>{cvName || "Your saved CV"}</dd>
+                  </div>
+                  <div>
+                    <dt>Your information</dt>
+                    <dd>
+                      {name.trim() || data?.profile?.name || "—"}
+                      {data?.profile?.currentStatus
+                        ? ` · ${data.profile.currentStatus}`
+                        : ""}
+                      {data?.profile?.industry ? ` · ${data.profile.industry}` : ""}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{mode === "real" ? "Required skills" : "Skills to practise"}</dt>
+                    <dd>
+                      {(mode === "real" ? splitSkills(requiredSkills) : coachingSkills).join(
+                        ", "
+                      ) || "From your CV and profile"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Language</dt>
+                    <dd>{sessionLanguageLabel(sessionLanguage)}</dd>
+                  </div>
+                </dl>
+                <p className="mm-confirm-about">
+                  {mode === "coach"
+                    ? `This coaching session is for the ${targetJob.trim()} job at ${positionLevelLabel(positionLevel)} level. Sara will teach and coach you from your CV — this is practice, not a test.`
+                    : `This real interview is for the ${jobTitle.trim()} job at ${positionLevelLabel(positionLevel)} level. Sara will interview you from the job description you pasted, your CV and the required skills.`}
+                </p>
+                <h3>Your role / agenda</h3>
+                <ul className="mm-confirm-agenda">
+                  {agenda.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               </div>
 
-              <div className="mm-lang-row">
-                <label htmlFor="setup-language">Sara replies in</label>
-                <select
-                  id="setup-language"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                >
-                  <option value="english">English</option>
-                  <option value="roman-urdu">Roman Urdu</option>
-                  <option value="mix">English + Roman Urdu mix</option>
-                </select>
-              </div>
-
-              <div className="mm-jobad-actions">
-                <button type="submit" className="mm-btn" disabled={busy !== null}>
-                  {busy === "build"
-                    ? "Building…"
-                    : hasJobAd
-                      ? "Save job & start interview"
-                      : "Start interview"}
-                </button>
-                <span className="mm-jobad-note">
-                  {hasJobAd
-                    ? "The job is saved under “Built from job ads” so you can practise it again."
-                    : "No job ad? No problem — Sara will interview you from your CV in this mode."}
-                </span>
-              </div>
-            </form>
-          ) : !data ? (
-            <p className="mm-profile-muted" style={{ marginTop: 18 }}>
-              Loading your saved jobs…
-            </p>
-          ) : data.savedJobs.length === 0 ? (
-            <div className="mm-dash-empty">
-              <strong>No job interviews yet</strong>
-              <p>Paste a job ad in the first tab and your built interviews will save here.</p>
-              <button type="button" className="mm-dash-text-link" onClick={() => setTab("build")}>
-                Build from a job ad →
-              </button>
-            </div>
-          ) : (
-            <ul className="mm-profile-list" style={{ marginTop: 18 }}>
-              {data.savedJobs.map((job) => (
-                <li className="mm-profile-row" key={job.id}>
-                  <div className="mm-profile-row-main">
+              <div className="mm-confirm-right">
+                <h3>Requirements</h3>
+                <ul className="mm-confirm-checks">
+                  <li className={online ? "is-ok" : "is-bad"}>
+                    <strong>{online ? "✓ Internet connected" : "✕ No internet connection"}</strong>
+                    <span>
+                      {online
+                        ? "Keep your internet connected during the whole session."
+                        : "Connect to the internet first — Sara needs it to talk with you."}
+                    </span>
+                  </li>
+                  <li className={micState === "ok" || micState === "typing" ? "is-ok" : ""}>
                     <strong>
-                      {job.title}
-                      {job.company ? ` · ${job.company}` : ""}
+                      {micState === "ok"
+                        ? "✓ Microphone tested"
+                        : micState === "typing"
+                          ? "✓ You will type your answers"
+                          : "Microphone test"}
                     </strong>
                     <span>
-                      Saved {fmtDate(job.createdAt)}
-                      {job.matchPercent !== null ? ` · ${job.matchPercent}% CV match` : ""}
-                      {job.requiredSkills.length > 0
-                        ? ` · Skills: ${job.requiredSkills.slice(0, 6).join(", ")}`
-                        : ""}
+                      {micMessage ||
+                        "Test your microphone so Sara can hear you. Typing always works too."}
                     </span>
-                  </div>
-                  <div className="mm-profile-row-actions">
-                    <button
-                      type="button"
-                      className="mm-profile-small-btn"
-                      disabled={busy !== null}
-                      onClick={() => startInterview(job)}
+                    <span className="mm-confirm-mic-actions">
+                      <button
+                        type="button"
+                        className="mm-profile-small-btn"
+                        disabled={micState === "testing" || busy !== null}
+                        onClick={() => void testMicrophone()}
+                      >
+                        {micState === "testing" ? "Testing…" : "Test microphone"}
+                      </button>
+                      {micState !== "typing" && (
+                        <button
+                          type="button"
+                          className="mm-profile-small-btn"
+                          disabled={busy !== null}
+                          onClick={() => {
+                            setMicState("typing");
+                            setMicMessage("No problem — you can type every answer in the chat box.");
+                          }}
+                        >
+                          I will type my answers
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                  <li className={languageConfirmed ? "is-ok" : ""}>
+                    <strong>
+                      {languageConfirmed ? "✓ Language confirmed" : "Confirm your language"}
+                    </strong>
+                    <label className="mm-confirm-lang">
+                      <input
+                        type="checkbox"
+                        checked={languageConfirmed}
+                        onChange={(e) => setLanguageConfirmed(e.target.checked)}
+                      />
+                      Sara will talk with me in {sessionLanguageLabel(sessionLanguage)}.
+                    </label>
+                  </li>
+                </ul>
+                <div className="mm-jobad-actions">
+                  <button
+                    type="button"
+                    className="mm-btn"
+                    disabled={!requirementsMet || busy !== null}
+                    onClick={() => void startModeSession()}
+                  >
+                    {busy === "start"
+                      ? "Starting…"
+                      : mode === "coach"
+                        ? "Start coaching with Sara"
+                        : "Start real interview with Sara"}
+                  </button>
+                  <button
+                    type="button"
+                    className="mm-btn mm-btn-ghost"
+                    disabled={busy !== null}
+                    onClick={() => setStep("form")}
+                  >
+                    Back to form
+                  </button>
+                </div>
+                {!requirementsMet && (
+                  <p className="mm-jobad-note">
+                    The start button opens when the internet is connected, the microphone is
+                    tested (or you choose typing), and the language is confirmed.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : (
+          <section className="mm-dash-card" aria-label="Interview details">
+            <div className="mm-page-tabs" role="tablist" aria-label="Job interview">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "build"}
+                className="mm-page-tab"
+                onClick={() => setTab("build")}
+              >
+                {isModeFlow ? `${heading.label} form` : "Build from a job ad"}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "saved"}
+                className="mm-page-tab"
+                onClick={() => setTab("saved")}
+              >
+                Built from job ads
+                {data ? ` (${data.savedJobs.length})` : ""}
+              </button>
+            </div>
+
+            {tab === "saved" ? (
+              !data ? (
+                <p className="mm-profile-muted" style={{ marginTop: 18 }}>
+                  Loading your saved jobs…
+                </p>
+              ) : data.savedJobs.length === 0 ? (
+                <div className="mm-dash-empty">
+                  <strong>No job interviews yet</strong>
+                  <p>
+                    {isModeFlow
+                      ? "Jobs you save from the Real Interview form will appear here."
+                      : "Paste a job ad in the first tab and your built interviews will save here."}
+                  </p>
+                  <button
+                    type="button"
+                    className="mm-dash-text-link"
+                    onClick={() => setTab("build")}
+                  >
+                    {isModeFlow ? `Open the ${heading.label} form →` : "Build from a job ad →"}
+                  </button>
+                </div>
+              ) : (
+                <ul className="mm-profile-list" style={{ marginTop: 18 }}>
+                  {data.savedJobs.map((job) => (
+                    <li className="mm-profile-row" key={job.id}>
+                      <div className="mm-profile-row-main">
+                        <strong>
+                          {job.title}
+                          {job.company ? ` · ${job.company}` : ""}
+                        </strong>
+                        <span>
+                          Saved {fmtDate(job.createdAt)}
+                          {job.matchPercent !== null
+                            ? ` · ${job.matchPercent}% CV match`
+                            : ""}
+                          {job.requiredSkills.length > 0
+                            ? ` · Skills: ${job.requiredSkills.slice(0, 6).join(", ")}`
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="mm-profile-row-actions">
+                        <button
+                          type="button"
+                          className="mm-profile-small-btn"
+                          disabled={busy !== null}
+                          onClick={() => (isModeFlow ? useSavedJob(job) : startInterview(job))}
+                        >
+                          {isModeFlow ? "Use this job" : "Start interview"}
+                        </button>
+                        <button
+                          type="button"
+                          className="mm-profile-small-btn is-danger"
+                          disabled={busy !== null}
+                          onClick={() => void deleteJob(job)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : isModeFlow ? (
+              <form onSubmit={onModeFormSubmit} noValidate>
+                <div className="mm-jobad-grid">
+                  {mode === "coach" ? (
+                    <>
+                      <div>
+                        <label className="mm-label" htmlFor="setup-name">
+                          Your name
+                        </label>
+                        <input
+                          id="setup-name"
+                          className="mm-input"
+                          value={name}
+                          maxLength={120}
+                          placeholder="Your name"
+                          onChange={(e) => setName(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mm-label" htmlFor="setup-target-job">
+                          Target job
+                        </label>
+                        <input
+                          id="setup-target-job"
+                          className="mm-input"
+                          value={targetJob}
+                          maxLength={120}
+                          placeholder="e.g. Frontend Developer"
+                          onChange={(e) => setTargetJob(e.target.value)}
+                        />
+                      </div>
+                      <div className="mm-jobad-wide">
+                        <span className="mm-label">Your skills (from your profile)</span>
+                        {profileSkills.length > 0 ? (
+                          <p className="mm-skill-chips">
+                            {profileSkills.map((s) => (
+                              <span className="mm-skill-chip" key={s}>
+                                {s}
+                              </span>
+                            ))}
+                          </p>
+                        ) : (
+                          <p className="mm-jobad-note">
+                            No skills saved in your profile yet — add them below, or in My
+                            Profile.
+                          </p>
+                        )}
+                        <label className="mm-label" htmlFor="setup-extra-skills">
+                          Add extra skills for this session (optional, comma separated)
+                        </label>
+                        <input
+                          id="setup-extra-skills"
+                          className="mm-input"
+                          value={extraSkills}
+                          placeholder="e.g. React, TypeScript, REST APIs"
+                          onChange={(e) => setExtraSkills(e.target.value)}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="mm-label" htmlFor="setup-job-title">
+                          Job title
+                        </label>
+                        <input
+                          id="setup-job-title"
+                          className="mm-input"
+                          value={jobTitle}
+                          maxLength={120}
+                          placeholder="e.g. Frontend Developer"
+                          onChange={(e) => setJobTitle(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mm-label" htmlFor="setup-current-title">
+                          Current job title
+                        </label>
+                        <input
+                          id="setup-current-title"
+                          className="mm-input"
+                          value={currentJobTitle}
+                          maxLength={120}
+                          placeholder="e.g. Student / Junior Developer"
+                          onChange={(e) => setCurrentJobTitle(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mm-label" htmlFor="setup-target-job">
+                          Target job — what is this interview for?
+                        </label>
+                        <input
+                          id="setup-target-job"
+                          className="mm-input"
+                          value={targetJob}
+                          maxLength={120}
+                          placeholder="e.g. Frontend Developer job"
+                          onChange={(e) => setTargetJob(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="mm-label" htmlFor="setup-company">
+                          Company (optional)
+                        </label>
+                        <input
+                          id="setup-company"
+                          className="mm-input"
+                          value={company}
+                          maxLength={255}
+                          placeholder="e.g. TechNova"
+                          onChange={(e) => setCompany(e.target.value)}
+                        />
+                      </div>
+                      <div className="mm-jobad-wide">
+                        <label className="mm-label" htmlFor="setup-description">
+                          Paste the job description
+                        </label>
+                        <textarea
+                          id="setup-description"
+                          className="mm-input"
+                          value={description}
+                          maxLength={5000}
+                          placeholder="Paste the full job description here. Sara will interview you from this description, your CV and the required skills."
+                          onChange={(e) => setDescription(e.target.value)}
+                        />
+                      </div>
+                      <div className="mm-jobad-wide">
+                        <label className="mm-label" htmlFor="setup-required-skills">
+                          Required skills (comma separated)
+                        </label>
+                        <input
+                          id="setup-required-skills"
+                          className="mm-input"
+                          value={requiredSkills}
+                          placeholder="e.g. React, TypeScript, REST APIs"
+                          onChange={(e) => setRequiredSkills(e.target.value)}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div>
+                    <label className="mm-label" htmlFor="setup-position-level">
+                      Position / level you are preparing for
+                    </label>
+                    <select
+                      id="setup-position-level"
+                      className="mm-input"
+                      value={positionLevel}
+                      onChange={(e) => setPositionLevel(e.target.value as PositionLevel | "")}
                     >
-                      Start interview
-                    </button>
-                    <button
-                      type="button"
-                      className="mm-profile-small-btn is-danger"
-                      disabled={busy !== null}
-                      onClick={() => void deleteJob(job)}
-                    >
-                      Delete
-                    </button>
+                      <option value="">Choose position / level…</option>
+                      {POSITION_LEVELS.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                  <div>
+                    <label className="mm-label" htmlFor="setup-session-language">
+                      Practice language — Sara replies in
+                    </label>
+                    <select
+                      id="setup-session-language"
+                      className="mm-input"
+                      value={sessionLanguage}
+                      onChange={(e) =>
+                        setSessionLanguage(e.target.value as SessionLanguage | "")
+                      }
+                    >
+                      <option value="">Choose language…</option>
+                      {SESSION_LANGUAGES.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="mm-jobad-wide">
+                    <span className="mm-label">
+                      {mode === "real"
+                        ? "Your updated CV / resume (required)"
+                        : "Your CV — upload a new one, or pick from Your resumes"}
+                    </span>
+                    {readyCvs.length > 0 || builderCvs.length > 0 ? (
+                      <ul className="mm-cv-pick-list">
+                        {readyCvs.map((cv) => (
+                          <li key={`up-${cv.id}`}>
+                            <label className="mm-cv-pick">
+                              <input
+                                type="radio"
+                                name="setup-cv"
+                                checked={cvId === cv.id}
+                                onChange={() => pickCv(cv.id, cv.filename)}
+                              />
+                              <span>
+                                <strong>{cv.filename}</strong>
+                                <small>
+                                  Saved resume · {fmtDate(cv.createdAt)}
+                                  {cv.isDefault ? " · Default" : ""}
+                                </small>
+                              </span>
+                            </label>
+                          </li>
+                        ))}
+                        {builderCvs.map((cv) => {
+                          const source = readyCvs.find((c) => c.id === cv.sourceCvId);
+                          return (
+                            <li key={`built-${cv.id}`}>
+                              <label
+                                className={`mm-cv-pick${source ? "" : " is-disabled"}`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="setup-cv"
+                                  disabled={!source}
+                                  checked={!!source && cvId === source.id && cvName === cv.title}
+                                  onChange={() => source && pickCv(source.id, cv.title)}
+                                />
+                                <span>
+                                  <strong>{cv.title}</strong>
+                                  <small>
+                                    Built resume
+                                    {source
+                                      ? ` · uses your uploaded CV ${source.filename}`
+                                      : " · upload its PDF/DOCX below to use it in a session"}
+                                  </small>
+                                </span>
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="mm-jobad-note">
+                        No saved resumes yet. Upload your CV below — it will also save under
+                        Your resumes.
+                      </p>
+                    )}
+                    <div className="mm-jobad-actions">
+                      <button
+                        type="button"
+                        className="mm-btn mm-btn-ghost"
+                        disabled={busy !== null}
+                        onClick={() => fileRef.current?.click()}
+                      >
+                        {busy === "cv-upload"
+                          ? `Uploading CV… ${uploadProgress ?? 0}%`
+                          : "Upload CV from your laptop"}
+                      </button>
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        hidden
+                        onChange={(e) => void onCvFile(e.target.files?.[0])}
+                      />
+                      {cvId !== null && (
+                        <span className="mm-jobad-note">Selected: {cvName}</span>
+                      )}
+                    </div>
+                    {uploadProgress !== null && (
+                      <div className="mm-upload-progress" aria-hidden="true">
+                        <i style={{ width: `${uploadProgress}%` }} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mm-jobad-actions">
+                  <button type="submit" className="mm-btn" disabled={busy !== null}>
+                    Continue to confirmation
+                  </button>
+                  <span className="mm-jobad-note">
+                    Next you will confirm the session details and requirements, then Sara
+                    starts on the Live Interview page.
+                  </span>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={(e) => void onStart(e)} noValidate>
+                <div className="mm-jobad-grid">
+                  <div>
+                    <label className="mm-label" htmlFor="setup-title">
+                      Job title
+                    </label>
+                    <input
+                      id="setup-title"
+                      className="mm-input"
+                      value={title}
+                      maxLength={120}
+                      placeholder="e.g. Frontend Developer"
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mm-label" htmlFor="setup-company">
+                      Company (optional)
+                    </label>
+                    <input
+                      id="setup-company"
+                      className="mm-input"
+                      value={company}
+                      maxLength={255}
+                      placeholder="e.g. TechNova"
+                      onChange={(e) => setCompany(e.target.value)}
+                    />
+                  </div>
+                  <div className="mm-jobad-wide">
+                    <label className="mm-label" htmlFor="setup-description">
+                      Paste the job ad (optional)
+                    </label>
+                    <textarea
+                      id="setup-description"
+                      className="mm-input"
+                      value={description}
+                      maxLength={5000}
+                      placeholder="Paste the job description here. Sara will ask questions from this ad and your CV together."
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </div>
+                  <div className="mm-jobad-wide">
+                    <label className="mm-label" htmlFor="setup-skills">
+                      Required skills (optional, comma separated)
+                    </label>
+                    <input
+                      id="setup-skills"
+                      className="mm-input"
+                      value={skills}
+                      placeholder="e.g. React, TypeScript, REST APIs"
+                      onChange={(e) => setSkills(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="mm-lang-row">
+                  <label htmlFor="setup-language">Sara replies in</label>
+                  <select
+                    id="setup-language"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                  >
+                    <option value="english">English</option>
+                    <option value="roman-urdu">Roman Urdu</option>
+                    <option value="mix">English + Roman Urdu mix</option>
+                  </select>
+                </div>
+
+                <div className="mm-jobad-actions">
+                  <button type="submit" className="mm-btn" disabled={busy !== null}>
+                    {busy === "build"
+                      ? "Building…"
+                      : hasJobAd
+                        ? "Save job & start interview"
+                        : "Start interview"}
+                  </button>
+                  <span className="mm-jobad-note">
+                    {hasJobAd
+                      ? "The job is saved under “Built from job ads” so you can practise it again."
+                      : "No job ad? No problem — Sara will interview you from your CV in this mode."}
+                  </span>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

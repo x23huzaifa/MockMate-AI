@@ -43,11 +43,25 @@ export async function findCv(id: number): Promise<Cv | null> {
   return rows[0] ?? null;
 }
 
+export interface SessionExtras {
+  jobDescription?: string | null;
+  practiceFocus?: string | null;
+  // Coaching / Real Interview setup form (migration 0024).
+  sessionMode?: string | null;
+  targetJob?: string | null;
+  positionLevel?: string | null;
+  sessionLanguage?: string | null;
+  sessionSkills?: string[] | null;
+  currentJobTitle?: string | null;
+  company?: string | null;
+  cvId?: number | null;
+}
+
 export async function createSession(
   userId: number,
   title: string,
   inputMode: "voice" | "text" | "both" | null = null,
-  extras: { jobDescription?: string | null; practiceFocus?: string | null } = {}
+  extras: SessionExtras = {}
 ): Promise<number> {
   const [row] = await db
     .insert(chatConversations)
@@ -57,10 +71,19 @@ export async function createSession(
       inputMode,
       jobDescription: extras.jobDescription ?? null,
       practiceFocus: extras.practiceFocus ?? null,
+      sessionMode: extras.sessionMode ?? null,
+      targetJob: extras.targetJob ?? null,
+      positionLevel: extras.positionLevel ?? null,
+      sessionLanguage: extras.sessionLanguage ?? null,
+      sessionSkills: extras.sessionSkills ?? null,
+      currentJobTitle: extras.currentJobTitle ?? null,
+      company: extras.company ?? null,
+      cvId: extras.cvId ?? null,
     })
     .$returningId();
   return row.id;
 }
+
 
 export async function findSession(id: number): Promise<ChatConversation | null> {
   const rows = await db

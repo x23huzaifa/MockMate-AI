@@ -56,6 +56,7 @@ import {
   buildLiveSystemInstruction,
   candidateFirstName,
   coachModeFromTitle,
+  setupOfSession,
   targetRoleFromTitle,
   type CoachMode,
   liveOpeningCue,
@@ -130,6 +131,8 @@ export interface CallContext {
   candidateGoal?: string;
   /** Job role picked on the start screen ("" = none). */
   targetRole?: string;
+  /** Coaching / Real Interview setup-form data (migration 0024). */
+  setup?: ReturnType<typeof setupOfSession> | null;
 }
 
 export interface UpgradeDeps {
@@ -195,7 +198,7 @@ export async function authorizeLiveUpgrade(
     .map((t) => `${t.role === "assistant" ? "Sara" : "Candidate"}: ${t.content.slice(0, 300)}`);
   return {
     ok: true,
-    value: { userId: user.id, sessionId, cv, priorLines, priorTurns: prior.length, coachMode: coachModeFromTitle(session.title), targetRole: targetRoleFromTitle(session.title), jobDescription: session.jobDescription, practiceFocus: session.practiceFocus, candidateGoal: deps.loadCandidateGoal ? await deps.loadCandidateGoal(user.id) : "" },
+    value: { userId: user.id, sessionId, cv, priorLines, priorTurns: prior.length, coachMode: coachModeFromTitle(session.title), targetRole: targetRoleFromTitle(session.title), jobDescription: session.jobDescription, practiceFocus: session.practiceFocus, candidateGoal: deps.loadCandidateGoal ? await deps.loadCandidateGoal(user.id) : "", setup: setupOfSession(session) },
   };
 }
 
@@ -273,6 +276,7 @@ export function runLiveCall(
     jobDescription: ctx.jobDescription,
     practiceFocus: ctx.practiceFocus,
     candidateGoal: ctx.candidateGoal,
+    setup: ctx.setup ?? null,
   });
   const transcript = new TranscriptCollector();
   const vad: LiveVadMode = deps.vad ?? liveVadMode();
