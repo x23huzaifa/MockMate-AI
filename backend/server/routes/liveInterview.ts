@@ -334,7 +334,7 @@ export async function buildEndResult(
   }
   // Real interview mode: an English check of his own answers (template
   // rules first; Gemini's checked items replace them when it answers).
-  const wantsEnglishCheck = opts.coachMode === "real" && !opts.cvOnly;
+  const wantsEnglishCheck = (opts.coachMode === "real" || opts.coachMode === "job") && !opts.cvOnly;
   const chosenRole = cleanTargetRole(opts.chosenRole);
   let englishCheck: EnglishCheckResult | undefined = wantsEnglishCheck ? templateEnglishCheck(turns) : undefined;
   const cvSkills = fields?.skills ?? [];
@@ -562,7 +562,7 @@ router.post(
     const practiceFocus = cleanPracticeFocus(body.practiceFocus) || null;
     const setupFlow =
       body.setupFlow === true &&
-      (coachMode === "coach" || coachMode === "real" || coachMode === "teach");
+      (coachMode === "coach" || coachMode === "job" || coachMode === "real" || coachMode === "teach");
     const targetJob = cleanSetupLine(body.targetJob) || targetRole;
     // English Spoken reuses the 0024 columns: level -> positionLevel,
     // topic -> targetJob. No new migration.
@@ -579,11 +579,11 @@ router.post(
         if (!englishLevel) missing.push("English level");
         if (!englishTopic) missing.push("talk topic");
       } else {
-        if (!targetJob) missing.push(coachMode === "real" ? "job title" : "target job");
+        if (!targetJob) missing.push(coachMode === "real" || coachMode === "job" ? "job title" : "target job");
         if (!positionLevel) missing.push("position/level");
         if (!sessionLanguage) missing.push("language");
       }
-      if (coachMode === "real") {
+      if (coachMode === "real" || coachMode === "job") {
         if (!currentJobTitle) missing.push("current job title");
         if (!jobDescription) missing.push("job description");
         if (sessionSkills.length === 0) missing.push("required skills");

@@ -24,7 +24,7 @@ const TIP_SIGNS = /(try saying|you could say|better line|better:|small tip|tip:|
  * interview mode has no live tips — they come after the interview.
  */
 export function latestTip(chat: readonly ChatLine[], mode: CoachMode): string | null {
-  if (mode === "real") return null;
+  if (mode === "real" || mode === "job") return null;
   for (let i = chat.length - 1; i >= 0; i--) {
     const line = chat[i];
     if (line.who !== "sara") continue;
@@ -38,7 +38,8 @@ export function latestTip(chat: readonly ChatLine[], mode: CoachMode): string | 
 
 /** Text shown in the tip card when there is no tip yet. */
 export function tipPlaceholder(mode: CoachMode): string {
-  if (mode === "real") return "Tips after the interview — this is a real interview, so Sara gives no hints now.";
+  if (mode === "real" || mode === "job")
+    return "Tips after the interview — Sara gives no hints during this interview.";
   if (mode === "friend") return "Sara's English tips from your chat will show here.";
   if (mode === "teach") return "Sara's model lines for each lesson will show here.";
   return "Sara's tips and better lines will show here after your answers.";
@@ -118,6 +119,8 @@ export function currentQuestion(chat: readonly ChatLine[]): string | null {
  * already explained the mode before the session started.
  */
 export function modeDescription(mode: CoachMode): string {
+  if (mode === "job")
+    return "Practise for a specific job: Sara interviews you for the job ad you pasted — no hints during the call, full feedback at the end.";
   if (mode === "real")
     return "Real Interview: Sara interviews you like a real panel — no hints during the call, full feedback at the end.";
   if (mode === "teach")

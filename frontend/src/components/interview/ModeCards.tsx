@@ -1,5 +1,5 @@
 /**
- * The 3 mode cards on the start screen (Coach / Real / English Spoken)
+ * The 4 mode cards on the start screen (Coach / Real / English Spoken)
  * and the job role box. Used by LiveInterview.tsx before an interview.
  * Coach mode is the default and is highlighted.
  */
@@ -8,7 +8,7 @@ import { COACH_MODES, ROLE_MAX_LENGTH, type CoachMode } from "../../lib/intervie
 /** Small line icons for each mode (inline SVG, theme colour). */
 export function ModeIcon({ id }: { id: CoachMode }) {
   const common = { width: 24, height: 24, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
-  if (id === "real")
+  if (id === "real" || id === "job")
     return (
       <svg {...common}>
         <rect x="3" y="7" width="18" height="13" rx="2" />

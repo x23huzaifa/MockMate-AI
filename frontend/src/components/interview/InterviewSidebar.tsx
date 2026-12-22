@@ -115,7 +115,7 @@ export default function InterviewSidebar(p: Props) {
       )}
 
       <section className="mm-side-card" aria-label="Live tips">
-        <h3 className="mm-side-title">{p.coachMode === "real" ? "Tips" : "Live tip"}</h3>
+        <h3 className="mm-side-title">{p.coachMode === "real" || p.coachMode === "job" ? "Tips" : "Live tip"}</h3>
         <p className="mm-side-muted">
           Sara asks a question, you answer, then she gives feedback on how the answer should be.
         </p>

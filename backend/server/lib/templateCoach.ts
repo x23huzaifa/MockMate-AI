@@ -260,10 +260,10 @@ export const TEACH_PLAN: LocalText[] = [
 ];
 
 /** First line of the call, per mode (English; the plan line follows). */
-export function templateOpening(name: string, mode: "coach" | "real" | "teach" | "friend"): string {
+export function templateOpening(name: string, mode: "coach" | "job" | "real" | "teach" | "friend"): string {
   if (mode === "friend") return `Hi ${name}! No interview today — let's just chat like friends. If I notice a small English mistake, I'll show you a better line.`;
   if (mode === "teach") return `Hello ${name}, welcome. Today I'll teach you how to speak in an interview, one short lesson at a time.`;
-  if (mode === "real") return `Hello ${name}, welcome. I'll be your interviewer today — just relax and talk to me like you would in a real interview.`;
+  if (mode === "real" || mode === "job") return `Hello ${name}, welcome. I'll be your interviewer today — just relax and talk to me like you would in a real interview.`;
   return `Hello ${name}, welcome. I'm Sara, your interview coach — after each answer I'll give you a small tip.`;
 }
 

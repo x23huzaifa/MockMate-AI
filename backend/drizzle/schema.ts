@@ -897,7 +897,7 @@ export interface LiveInterviewResultJson {
     wordsPerMinute?: number | null;
   };
   /** Mode the session ran in (added 2026-11-29; older results: none). */
-  mode?: "coach" | "real" | "teach" | "friend";
+  mode?: "coach" | "job" | "real" | "teach" | "friend";
   /** Real-interview + friend modes: mistakes from his own English answers. */
   englishCheck?: {
     items: Array<{ kind: "tense" | "word" | "sentence" | "filler"; said: string; better: string; why: string }>;

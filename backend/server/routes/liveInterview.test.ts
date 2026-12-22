@@ -826,7 +826,7 @@ describe("finish: per-answer feedback + speaking numbers", () => {
   });
 });
 
-describe("three modes: teach stored; real mode adds the English check", () => {
+describe("four modes: teach stored; real mode adds the English check", () => {
   it("teach mode is stored and reaches the instruction", async () => {
     geminiOn = true;
     mockStream.mockImplementation(async (_p: string, _s: string, d: (t: string) => void) => d("Hello Huzaifa."));

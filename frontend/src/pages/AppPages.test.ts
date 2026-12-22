@@ -25,13 +25,14 @@ describe("practice page", () => {
     expect(setupSource).toContain("Before you start");
   });
 
-  it("Sara's three main modes are the top cards; no Friendly Talk (2026-12-21)", () => {
+  it("Sara's four main modes are the top cards; no Friendly Talk (2026-12-22)", () => {
     expect(MAIN_MODES.map((m) => m.title)).toEqual([
       "Coaching Mode",
+      "Practise for a specific job",
       "Real Interview",
       "English Spoken and Communication",
     ]);
-    expect(MAIN_MODES.map((m) => m.mode)).toEqual(["coach", "real", "teach"]);
+    expect(MAIN_MODES.map((m) => m.mode)).toEqual(["coach", "job", "real", "teach"]);
     expect(setupSource).toContain("Your English session — confirm before you start");
     expect(setupSource).toContain("english-level");
     expect(setupSource).toContain("english-topic");

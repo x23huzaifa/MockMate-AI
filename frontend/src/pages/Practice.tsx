@@ -1,8 +1,9 @@
 /**
  * Practice page (/practice, redesigned 2026-12-21).
  *
- * Sara's three main modes as cards at the top — Coaching Mode, Real
- * Interview, English Spoken and Communication — then
+ * Sara's four main modes as cards at the top — Coaching Mode,
+ * Practise for a specific job, Real Interview, English Spoken and
+ * Communication — then
  * MockMate practice types, job-role practice and extra practice
  * below, as before. The job-ad form and "Sara replies in" selector
  * moved to the pre-interview setup page (/interview-setup): every
@@ -71,15 +72,9 @@ export default function Practice() {
         <div className="mm-page-head">
           <h1>Practise</h1>
           <p>
-            Pick one of Sara's three modes, or a practice type below. You will see the session
+            Pick one of Sara's four modes, or a practice type below. You will see the session
             details and can add a job ad before the interview starts.
           </p>
-          <Link
-            className="mm-dash-job-btn"
-            to="/interview-setup?mode=coach&title=Practise+for+a+specific+job&focus=Interview+for+this+specific+job"
-          >
-            + Practise for a specific job
-          </Link>
         </div>
 
         {error && (

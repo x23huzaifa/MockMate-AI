@@ -44,16 +44,23 @@ export function showsTypeBox(mode: InterviewMode): boolean {
 
 /**
  * "coach" = Sara coaches after each answer in easy words (default);
+ * "job"   = "Practise for a specific job": like real, built from one job ad;
  * "real"  = real interview, no hints, English check on the results;
  * "teach" = "English Spoken and Communication": a friendly chat that
  *           improves spoken English, with corrections as you talk;
  * "friend" = old "Friendly Talk" sessions only (removed as a separate
  *           mode 2026-12-21; friendly talk lives inside English mode).
  */
-export type CoachMode = "coach" | "real" | "teach" | "friend";
+export type CoachMode = "coach" | "job" | "real" | "teach" | "friend";
 
 export const COACH_MODES: Array<{ id: CoachMode; label: string; short: string; hint: string }> = [
   { id: "coach", label: "Coach mode", short: "Coach mode", hint: "Sara coaches you after each answer, in easy words" },
+  {
+    id: "job",
+    label: "Practise for a specific job",
+    short: "Practise for a specific job",
+    hint: "Built from one job ad — no hints during the call, English mistakes listed on the results",
+  },
   {
     id: "real",
     label: "Real interview + English check",
@@ -76,12 +83,13 @@ export const COACH_STORAGE_KEY = "mm-coach-mode";
  */
 export function parseCoachMode(raw: string | null | undefined): CoachMode {
   if (raw === "friend") return "teach";
-  return raw === "real" || raw === "teach" ? raw : "coach";
+  return raw === "job" || raw === "real" || raw === "teach" ? raw : "coach";
 }
 
 /** Display label for a saved session mode (old friend sessions included). */
 export function coachModeLabel(mode: string | null | undefined): string {
   if (mode === "coach") return "Coaching Mode";
+  if (mode === "job") return "Practise for a specific job";
   if (mode === "real") return "Real Interview";
   if (mode === "teach") return "English Spoken and Communication";
   if (mode === "friend") return "Friendly Talk";
@@ -293,7 +301,7 @@ export function sessionLanguageLabel(id: string | null | undefined): string {
  * with the session (migration 0024) when the session starts.
  */
 export interface ModeSetup {
-  mode: "coach" | "real" | "teach";
+  mode: "coach" | "job" | "real" | "teach";
   cvId: number;
   cvName: string;
   targetJob: string;
@@ -318,7 +326,7 @@ export function parseModeSetup(raw: string | null | undefined): ModeSetup | null
     const o = JSON.parse(raw) as Record<string, unknown>;
     const cvId = Number(o.cvId);
     if (
-      (o.mode !== "coach" && o.mode !== "real" && o.mode !== "teach") ||
+      (o.mode !== "coach" && o.mode !== "job" && o.mode !== "real" && o.mode !== "teach") ||
       !Number.isInteger(cvId) ||
       cvId <= 0
     )

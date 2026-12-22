@@ -1,7 +1,7 @@
 /**
  * Practice paths for the Practice page (2026-12-20).
  *
- * Sara's three main modes sit at the top of the Practice page as
+ * Sara's four main modes sit at the top of the Practice page as
  * cards (2026-12-21); below them MockMate's own practice types,
  * job-role practice and extra practice stay as they were.
  * Every card opens the pre-interview setup page first (mode heading,
@@ -33,10 +33,11 @@ export interface PracticeGroup {
 
 
 /**
- * Sara's three main modes (2026-12-21: Friendly Talk removed as a
- * separate mode — friendly talk now lives inside English Spoken),
- * shown as cards at the top of the Practice page. Each maps to its
- * own backend mode/prompt: coach, real, teach (English Spoken).
+ * Sara's four main modes (2026-12-22: "Practise for a specific job"
+ * added as its own mode, behaving like Real Interview; Friendly Talk
+ * was removed as a separate mode 2026-12-21), shown as cards at the
+ * top of the Practice page. Each maps to its own backend
+ * mode/prompt: coach, job, real, teach (English Spoken).
  */
 export const MAIN_MODES: PracticePath[] = [
   {
@@ -47,6 +48,15 @@ export const MAIN_MODES: PracticePath[] = [
     focus: "Coach interview based on my CV",
     mode: "coach",
     minutes: 10,
+  },
+  {
+    id: "practise-specific-job",
+    title: "Practise for a specific job",
+    text: "Paste one job ad and Sara interviews you for that exact job — no hints, like the real thing.",
+    role: "",
+    focus: "Interview for this specific job",
+    mode: "job",
+    minutes: 15,
   },
   {
     id: "real-interview",

@@ -25,10 +25,12 @@ describe("interview mode picker", () => {
     expect(usesVoice("text")).toBe(false);
     expect(usesVoice("both")).toBe(true);
   });
-  it("three modes, coach is the default; old friend lands in English", () => {
-    expect(COACH_MODES.map((m) => m.id)).toEqual(["coach", "real", "teach"]);
-    expect(COACH_MODES[1].label).toBe("Real interview + English check");
-    expect(COACH_MODES[2].label).toBe("English Spoken and Communication");
+  it("four modes, coach is the default; old friend lands in English", () => {
+    expect(COACH_MODES.map((m) => m.id)).toEqual(["coach", "job", "real", "teach"]);
+    expect(COACH_MODES[1].label).toBe("Practise for a specific job");
+    expect(COACH_MODES[2].label).toBe("Real interview + English check");
+    expect(COACH_MODES[3].label).toBe("English Spoken and Communication");
+    expect(parseCoachMode("job")).toBe("job");
     expect(parseCoachMode(null)).toBe("coach");
     expect(parseCoachMode("teach")).toBe("teach");
     expect(parseCoachMode("friend")).toBe("teach");

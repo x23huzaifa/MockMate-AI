@@ -210,7 +210,7 @@ export type SkillStatus = "on-cv" | "shown-in-interview" | "missing";
 export interface FinishResult {
   targetRole: string;
   /** The mode the session ran in ("friend" = chat, no scores). */
-  mode?: "coach" | "real" | "teach" | "friend";
+  mode?: "coach" | "job" | "real" | "teach" | "friend";
   /** haveSkills / learnSkills: the role's core skills seen / not seen yet. */
   jobs: Array<{ title: string; reason: string; haveSkills: string[]; learnSkills: string[]; matchPercent?: number | null }>;
   /** tip: one concrete next step for a missing skill (AI analysis only). */

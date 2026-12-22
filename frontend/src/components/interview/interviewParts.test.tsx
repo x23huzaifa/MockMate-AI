@@ -29,9 +29,9 @@ describe("ChatComposer", () => {
 });
 
 describe("ModeCards", () => {
-  it("shows 3 cards with Coach selected by default, no Friendly Talk", () => {
+  it("shows 4 cards with Coach selected by default, no Friendly Talk", () => {
     const html = renderToStaticMarkup(<ModeCards value="coach" onChange={noop} />);
-    expect(html.match(/role="radio"/g)?.length).toBe(3);
+    expect(html.match(/role="radio"/g)?.length).toBe(4);
     expect(html).toMatch(/aria-checked="true"[^>]*>[\s\S]*?Coach/);
     expect(html).toMatch(/English Spoken/);
     expect(html).not.toMatch(/Friend chat/);

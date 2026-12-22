@@ -332,6 +332,11 @@ const PRACTICE_CARDS = [
     url: "/interview-setup?mode=coach&title=Coaching+Mode&focus=Coach+interview+based+on+my+CV",
   },
   {
+    title: "Practise for a specific job",
+    text: "Paste one job ad and Sara interviews you for that exact job — no hints, like the real thing.",
+    url: "/interview-setup?mode=job&title=Practise+for+a+specific+job&focus=Interview+for+this+specific+job",
+  },
+  {
     title: "Real Interview",
     text: "No hints during the interview. Your English mistakes are listed with corrections at the end.",
     url: "/interview-setup?mode=real&title=Real+Interview&focus=Real+interview+with+English+check",
@@ -395,7 +400,7 @@ function Overview({ data }: { data: Dashboard }) {
         </div>
         <Link
           className="mm-dash-job-btn"
-          to="/interview-setup?mode=coach&title=Practise+for+a+specific+job&focus=Interview+for+this+specific+job"
+          to="/interview-setup?mode=job&title=Practise+for+a+specific+job&focus=Interview+for+this+specific+job"
         >
           + Practise for a specific job
         </Link>

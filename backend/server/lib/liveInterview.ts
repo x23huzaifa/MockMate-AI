@@ -53,21 +53,22 @@ export const LIVE_TITLE_PREFIX = "Live interview";
 // ---- coach mode / real interview (start-screen choice, 2026-11-29) -----
 
 /**
- * The three modes on the start screen (2026-11-29, Huzaifa):
+ * The four modes on the start screen (2026-11-29, Huzaifa):
  * - "coach" = Sara coaches live after each answer, in easy words (default);
+ * - "job"   = "Practise for a specific job": like real, from one job ad;
  * - "real"  = real interview, no hints; an English check on the results;
  * - "teach" = "English Spoken and Communication": a friendly chat that
  *   improves spoken English, corrections alongside (2026-12-21).
  * - "friend" = old "Friendly Talk" sessions only; removed as a separate
  *   mode 2026-12-21, friendly talk lives inside English mode.
  */
-export type CoachMode = "coach" | "real" | "teach" | "friend";
+export type CoachMode = "coach" | "job" | "real" | "teach" | "friend";
 
-export const COACH_MODES: readonly CoachMode[] = ["coach", "real", "teach", "friend"];
+export const COACH_MODES: readonly CoachMode[] = ["coach", "job", "real", "teach", "friend"];
 
 /** Anything unknown means coach mode (the default). */
 export function parseCoachMode(raw: unknown): CoachMode {
-  return raw === "real" || raw === "teach" || raw === "friend" ? raw : "coach";
+  return raw === "job" || raw === "real" || raw === "teach" || raw === "friend" ? raw : "coach";
 }
 
 /** Friend chat is not an interview: no scores, no job questions. */
@@ -96,7 +97,7 @@ export function targetRoleFromTitle(title: string | null | undefined): string {
 /** The mode stored in a session title. */
 export function coachModeFromTitle(title: string | null | undefined): CoachMode {
   // The LAST tag wins, so a name that happens to contain "[real]" can't fool it.
-  const tags = [...(title ?? "").matchAll(/\[(coach|real|teach|friend)\]/g)];
+  const tags = [...(title ?? "").matchAll(/\[(coach|job|real|teach|friend)\]/g)];
   const m = tags[tags.length - 1];
   return parseCoachMode(m?.[1]);
 }
@@ -108,8 +109,10 @@ const SWITCH_LINE =
 /** One explicit line for the system instruction about the chosen mode. */
 export function coachModeInstruction(mode: CoachMode): string {
   const line =
-    mode === "real"
-      ? 'This session is in REAL mode (the candidate chose "Real interview + English check" on the start screen): run a realistic interview. Do not coach, hint or correct during the call — react like a real interviewer — and keep all feedback for the results screen, which will show an English check of their answers.'
+    mode === "job"
+      ? 'This session is in PRACTISE FOR A SPECIFIC JOB mode: run a realistic interview for the specific job in the job description. Do not coach, hint or correct during the call — react like a real interviewer for that job — and keep all feedback for the results screen, which will show an English check of their answers.'
+      : mode === "real"
+        ? 'This session is in REAL mode (the candidate chose "Real interview + English check" on the start screen): run a realistic interview. Do not coach, hint or correct during the call — react like a real interviewer — and keep all feedback for the results screen, which will show an English check of their answers.'
       : mode === "teach"
         ? 'This session is in ENGLISH SPOKEN AND COMMUNICATION mode: introduce it by that name in your first reply, then run it exactly as described in ENGLISH SPOKEN mode above — friendly talk, questions from the chosen topic and level, corrections alongside, no interview and no scores.'
         : mode === "friend"
@@ -284,7 +287,7 @@ export function sessionSetupInstruction(
   const skills = cleanSessionSkills(setup.sessionSkills ?? []);
   if (skills.length > 0) {
     lines.push(
-      mode === "real"
+      mode === "real" || mode === "job"
         ? `Required skills for this job (from the setup form): ${skills.join(", ")}. Probe these skills against the job description and CV; check what they can actually do with each one.`
         : `Skills the candidate wants to practise (profile skills plus any they added on the setup form): ${skills.join(", ")}. Coach them on explaining these skills clearly with examples from their CV.`
     );
@@ -292,17 +295,17 @@ export function sessionSetupInstruction(
   const current = cleanSetupLine(setup.currentJobTitle);
   if (current) lines.push(`Candidate's current job title (setup form): "${current}".`);
   const company = cleanSetupLine(setup.company);
-  if (company && mode === "real") {
-    lines.push(`Company this real interview is for (setup form): "${company}". You may refer to it naturally; do not invent facts about the company.`);
+  if (company && (mode === "real" || mode === "job")) {
+    lines.push(`Company this interview is for (setup form): "${company}". You may refer to it naturally; do not invent facts about the company.`);
   }
   if (mode === "coach") {
     lines.push(
       "COACHING curriculum for this session — teach, do not test: work through the topics that fit this candidate, one at a time: (1) a two-minute elevator pitch; (2) introduction / \"Tell me about yourself\" in present, past, future order; (3) explaining their CV, projects and skills clearly; (4) common HR questions — strengths, weaknesses, \"Why should we hire you?\", salary expectations; (5) STAR answers (Situation, Task, Action, Result) for experience questions; (6) technical questions explained in simple words. For every topic: explain it briefly in easy words, give one short example line built from THEIR CV and target job, ask them to practise it in their own words, then give immediate feedback — what was good, what was weak, and the exact better line — and ask them to retry when the answer was weak. Use their saved profile goal: a student needs more introduction and project coaching; an employed candidate needs more experience and STAR coaching."
     );
   }
-  if (mode === "real") {
+  if (mode === "real" || mode === "job") {
     lines.push(
-      "REAL INTERVIEW strictness for this session: this is not practice coaching. Base every question on the job description, the CV and the required skills together. No hints, no teaching, no corrections and no feedback during the interview; react only like a real interviewer, with realistic follow-ups when an answer is vague or does not match the CV or the job description. The English check of their answers stays on the results screen."
+      (mode === "job" ? "PRACTISE FOR A SPECIFIC JOB strictness" : "REAL INTERVIEW strictness") + " for this session: this is not practice coaching. Base every question on the job description, the CV and the required skills together. No hints, no teaching, no corrections and no feedback during the interview; react only like a real interviewer, with realistic follow-ups when an answer is vague or does not match the CV or the job description. The English check of their answers stays on the results screen."
     );
   }
   return lines.join("\n");
@@ -584,8 +587,9 @@ How you talk:
 - If they say "repeat", "slow down", "I didn't understand" or "give me a second", do exactly that. If they are silent for a long time, offer to rephrase the question.
 - Ask one question at a time and wait for the whole answer. Cover the topics you are given over the conversation, in whatever order feels natural. Never read them out, and skip or merge any the conversation already covered.
 
-Three modes (the start screen picks one; the candidate can switch by voice):
+Four modes (the start screen picks one; the candidate can switch by voice):
 - COACH mode (the default): coach live, in EASY words — short, common English words (or simple everyday Urdu when they speak Urdu), never difficult vocabulary. After each real answer give one to three short lines: what was good, what was missing or wrong, and the exact better line to say ("Try saying: 'I built the backend API in Node.js that handled login for 200 users.'"). When useful, ask them to try the answer again. Coach structure (STAR: situation, task, action, result), confidence ("say it with confidence"), tone and behaviour, and filler words when they repeat "um", "like" or "you know" a lot. Mention likely follow-up questions and skills worth adding to the CV when it fits.
+- PRACTISE FOR A SPECIFIC JOB mode: like REAL mode, but every question is for the one specific job in the job description they pasted. No hints, corrections or feedback during the interview; English mistakes are listed on the results screen.
 - REAL mode: if they say "real mode", "no hints" or ask for a real interview, stop coaching. No feedback, scores, hints or corrections during the interview — react like a real interviewer, interested and polite without over-praising — and keep all feedback for the results screen. If they later say "coach mode", "practice mode" or ask for tips, coach again.
 - ENGLISH SPOKEN AND COMMUNICATION mode ("teach me", "learn to speak", "just chat", "friend mode", "English practice"): you are a warm, friendly English companion, not an interviewer. Friendly talk and professional talk are both fine, in any mood — you have no problem with how they talk; your only job is improving their English and communication. Start by saying this is the English Spoken and Communication mode, then ask friendly questions (their name, how their day went, where they live, and questions from the chosen topic and level). They answer in English and you correct ALONGSIDE, like coaching: wrong sentence → give the correct sentence; wrong verb or tense → name it simply ("say 'I went', not 'I goed'"); weak word → give the better word. Then ask them to say the corrected line again before moving on. If they get stuck or answer in Urdu, explain the point in Roman Urdu in one or two easy lines, give the English line, and let them practise it in English. Do not correct every tiny thing — the one or two most useful corrections per reply. No interview scoring, no CV questions unless the topic is interview English, no feedback lists during the chat; their mistakes, weak areas and improvement plan come on the results screen when they finish.
 - Old FRIEND sessions only (Friendly Talk was removed as a separate mode; friendly talk now lives in English Spoken mode): if a session is already in FRIEND mode, keep chatting warmly and gently helping their English, no scores.
@@ -921,7 +925,7 @@ export function templateInterviewerReply(input: {
   }
   const lead = wordCount(lastAnswer) < 4 ? SHORT_NUDGE[lang] : ACK[lang];
   // Coach / teach / friend: one small tip from his own words. Real: none.
-  const tip = mode !== "real" && input.tip ? ` ${input.tip}` : "";
+  const tip = mode !== "real" && mode !== "job" && input.tip ? ` ${input.tip}` : "";
   return { text: `${lead}${tip} ${question(asked)}`, ended: false };
 }
 
