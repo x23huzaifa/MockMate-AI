@@ -18,7 +18,12 @@
  *   target job, position/level, company (optional), "Paste the job
  *   description", required skills, language and an updated CV are
  *   all required (company excepted). The job also saves under
- *   "Built from job ads" so it can be practised again.
+ *   Saved Jobs in My Profile so it can be practised again.
+ * - Layout (2026-12-25): the form sits on one side, narrower than
+ *   before, with the mode description beside it. No saved-jobs tab
+ *   on this page (saved jobs live in My Profile) and no separate
+ *   disclaimer box — that guidance is the short description under
+ *   the mode heading.
  * - Confirmation card: left = session details + "Your role / agenda",
  *   right = requirements checklist (internet, microphone test,
  *   language confirmed). Start is enabled only when confirmed.
@@ -111,7 +116,6 @@ interface SetupData {
   builderCvs: BuilderCv[];
 }
 
-type Tab = "build" | "saved";
 type Step = "form" | "confirm";
 type MicState = "untested" | "testing" | "ok" | "blocked" | "typing";
 
@@ -137,7 +141,6 @@ export default function InterviewSetup() {
   const isModeFlow = mode === "coach" || hasJobForm;
   const isEnglish = mode === "teach";
 
-  const [tab, setTab] = useState<Tab>("build");
   const [step, setStep] = useState<Step>("form");
   const [data, setData] = useState<SetupData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -212,20 +215,6 @@ export default function InterviewSetup() {
     };
   }, []);
 
-  async function deleteJob(job: SavedJob) {
-    setBusy(`del-${job.id}`);
-    setError(null);
-    try {
-      await api(`/api/v1/job-profiles/${job.id}`, { method: "DELETE" });
-      setNotice("Saved job deleted.");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete this job.");
-    } finally {
-      setBusy(null);
-    }
-  }
-
   // ---- Coaching / Real Interview flow ------------------------------------
 
   const readyCvs = (data?.uploadedCvs ?? []).filter((c) => c.status === "ready");
@@ -269,18 +258,6 @@ export default function InterviewSetup() {
       setUploadProgress(null);
       if (fileRef.current) fileRef.current.value = "";
     }
-  }
-
-  /** Saved job picked on the "Built from job ads" tab fills the form. */
-  function useSavedJob(job: SavedJob) {
-    setJobTitle(job.title);
-    setTargetJob(job.title);
-    setCompany(job.company ?? "");
-    setDescription(job.description ?? "");
-    setRequiredSkills((job.requiredSkills ?? []).join(", "));
-    setTab("build");
-    setStep("form");
-    setNotice("Saved job loaded into the form. Check the details, then continue.");
   }
 
   function validateModeForm(): string | null {
@@ -356,7 +333,7 @@ export default function InterviewSetup() {
     setBusy("start");
     setError(null);
     try {
-      // Job-description modes: the job also saves under "Built from job ads".
+      // Job-description modes: the job also saves under Saved Jobs (My Profile).
       if (hasJobForm) {
         await api("/api/v1/job-profiles", {
           method: "POST",
@@ -468,7 +445,10 @@ export default function InterviewSetup() {
           </Link>
           <h1>{cardTitle || heading.label}</h1>
           <p>
-            {heading.about}
+            {heading.about} {heading.note} Keep your internet connected
+            and your microphone ready (typing your answers always works), and confirm your
+            language on the next step. Sara is MockMate's AI interviewer for practice, not a
+            real employer — your session and feedback save to your History.
             {isEnglish
               ? " No form to fill — choose your level and topic, confirm the requirements, and Sara starts."
               : step === "form"
@@ -483,33 +463,6 @@ export default function InterviewSetup() {
           </div>
         )}
         {notice && <SaveNotice message={notice} onDismiss={() => setNotice(null)} />}
-
-        <section className="mm-dash-card mm-setup-disclaimer" aria-label="Before you start">
-          <h2>Before you start</h2>
-          <ul>
-            <li>{heading.note}</li>
-            <li>
-              Sara is MockMate's AI interviewer for practice — this is not a real employer and
-              nothing is sent to any company.
-            </li>
-            {isEnglish ? (
-              <li>
-                No CV questions and no job form in this mode — Sara just talks with you and
-                improves your English. Your saved CV only starts the session.
-              </li>
-            ) : (
-              <li>
-                Keep your CV ready: Sara asks from your CV
-                {hasJobForm ? ", the job description and the skills for this job" : ""}.
-              </li>
-            )}
-            <li>
-              You can answer by speaking or by typing. A quiet place and a working microphone
-              help, but typing always works.
-            </li>
-            <li>Your session, answers and feedback save to your History when you finish.</li>
-          </ul>
-        </section>
 
         {isEnglish ? (
           <section className="mm-dash-card" aria-label="Confirm before you start">
@@ -862,92 +815,9 @@ export default function InterviewSetup() {
             </div>
           </section>
         ) : (
-          <section className="mm-dash-card" aria-label="Interview details">
-            <div className="mm-page-tabs" role="tablist" aria-label="Job interview">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "build"}
-                className="mm-page-tab"
-                onClick={() => setTab("build")}
-              >
-                {`${heading.label} form`}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "saved"}
-                className="mm-page-tab"
-                onClick={() => setTab("saved")}
-              >
-                Built from job ads
-                {data ? ` (${data.savedJobs.length})` : ""}
-              </button>
-            </div>
-
-            {tab === "saved" ? (
-              !data ? (
-                <p className="mm-profile-muted" style={{ marginTop: 18 }}>
-                  Loading your saved jobs…
-                </p>
-              ) : data.savedJobs.length === 0 ? (
-                <div className="mm-dash-empty">
-                  <strong>No job interviews yet</strong>
-                  <p>
-                    {isModeFlow
-                      ? "Jobs you save from the specific-job and Real Interview forms will appear here."
-                      : "Paste a job ad in the first tab and your built interviews will save here."}
-                  </p>
-                  <button
-                    type="button"
-                    className="mm-dash-text-link"
-                    onClick={() => setTab("build")}
-                  >
-                    {`Open the ${heading.label} form →`}
-                  </button>
-                </div>
-              ) : (
-                <ul className="mm-profile-list" style={{ marginTop: 18 }}>
-                  {data.savedJobs.map((job) => (
-                    <li className="mm-profile-row" key={job.id}>
-                      <div className="mm-profile-row-main">
-                        <strong>
-                          {job.title}
-                          {job.company ? ` · ${job.company}` : ""}
-                        </strong>
-                        <span>
-                          Saved {fmtDate(job.createdAt)}
-                          {job.matchPercent !== null
-                            ? ` · ${job.matchPercent}% CV match`
-                            : ""}
-                          {job.requiredSkills.length > 0
-                            ? ` · Skills: ${job.requiredSkills.slice(0, 6).join(", ")}`
-                            : ""}
-                        </span>
-                      </div>
-                      <div className="mm-profile-row-actions">
-                        <button
-                          type="button"
-                          className="mm-profile-small-btn"
-                          disabled={busy !== null}
-                          onClick={() => useSavedJob(job)}
-                        >
-                          Use this job
-                        </button>
-                        <button
-                          type="button"
-                          className="mm-profile-small-btn is-danger"
-                          disabled={busy !== null}
-                          onClick={() => void deleteJob(job)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )
-            ) : (
+          <div className="mm-setup-layout">
+          <section className="mm-dash-card mm-setup-form" aria-label="Interview details">
+            <h2>{`${heading.label} form`}</h2>
               <form onSubmit={onModeFormSubmit} noValidate>
                 <div className="mm-jobad-grid">
                   {(mode === "coach" || isJob) && (
@@ -1241,8 +1111,29 @@ export default function InterviewSetup() {
                   </span>
                 </div>
               </form>
-            )}
           </section>
+          <aside className="mm-dash-card mm-setup-about" aria-label={`About ${heading.label}`}>
+            <h2>About {heading.label}</h2>
+            <p className="mm-confirm-about">{heading.about}</p>
+            <p className="mm-confirm-about">{heading.note}</p>
+            <h3>How it goes</h3>
+            <ul className="mm-confirm-agenda">
+              {agenda.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <h3>What you need</h3>
+            <ul className="mm-confirm-agenda">
+              <li>
+                Your CV ready — Sara asks from your CV
+                {hasJobForm ? ", the job description and the skills for this job" : ""}.
+              </li>
+              <li>Internet connected for the whole session.</li>
+              <li>A working microphone, or type your answers instead.</li>
+              <li>Your language, confirmed on the next step before Sara starts.</li>
+            </ul>
+          </aside>
+          </div>
         )}
       </div>
     </div>

@@ -183,20 +183,6 @@ textarea.mm-input {
   }
 }
 
-/* Pre-interview setup page (2026-12-21): disclaimer/requirements box. */
-.mm-setup-disclaimer h2 {
-  margin: 0 0 10px;
-  font-size: 1.05rem;
-}
-.mm-setup-disclaimer ul {
-  margin: 0;
-  padding-left: 20px;
-  display: grid;
-  gap: 6px;
-  color: var(--li-muted, inherit);
-  line-height: 1.5;
-}
-
 /* Coaching / Real Interview setup forms + confirmation card (2026-12-21) */
 .mm-skill-chips {
   display: flex;
@@ -338,5 +324,41 @@ textarea.mm-input {
   }
   .mm-confirm-details div {
     grid-template-columns: 120px 1fr;
+  }
+}
+
+/* Setup page layout (2026-12-25): narrower form on one side, mode
+ * description beside it. Same MockMate tokens/cards. */
+.mm-setup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.75fr);
+  gap: 18px;
+  align-items: start;
+}
+.mm-setup-form .mm-jobad-grid {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+.mm-setup-form textarea.mm-input {
+  min-height: 110px;
+}
+.mm-setup-about {
+  position: sticky;
+  top: 18px;
+}
+.mm-setup-about h3 {
+  margin: 18px 0 10px;
+  font-size: 16px;
+}
+.mm-setup-about .mm-confirm-about {
+  margin: 10px 0 0;
+}
+@media (max-width: 900px) {
+  .mm-setup-layout {
+    grid-template-columns: 1fr;
+  }
+  .mm-setup-about {
+    position: static;
   }
 }

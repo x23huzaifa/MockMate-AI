@@ -18,11 +18,16 @@ describe("practice page", () => {
     expect(practiceSource).not.toContain("Paste the job ad");
     expect(practiceSource).not.toContain('htmlFor="setup-language"');
     expect(practiceSource).not.toContain("/api/v1/job-profiles");
-    expect(setupSource).toContain("Built from job ads");
+    // 2026-12-25: no saved-jobs tab and no disclaimer box on the
+    // setup page; jobs still save (Saved Jobs in My Profile) and the
+    // guidance is the short description under the mode heading.
+    expect(setupSource).not.toContain("Built from job ads");
+    expect(setupSource).not.toContain("mm-setup-disclaimer");
     expect(setupSource).toContain("/api/v1/job-profiles");
-    expect(setupSource).toContain("No job interviews yet");
     expect(setupSource).toContain("Sara replies in");
-    expect(setupSource).toContain("Before you start");
+    expect(setupSource).toContain("Keep your internet connected");
+    expect(setupSource).toContain("mm-setup-layout");
+    expect(setupSource).toContain("mm-setup-about");
   });
 
   it("Sara's four main modes are the top cards; no Friendly Talk (2026-12-22)", () => {
@@ -65,9 +70,8 @@ describe("practice page", () => {
       expect(url).toContain("title=");
       expect(url).toContain("focus=");
     }
-    // Setup page then starts the live interview; saved jobs fill the form.
+    // Setup page then starts the live interview.
     expect(setupSource).toContain("/live-interview?");
-    expect(setupSource).toContain("useSavedJob");
   });
 
   it("coaching + real interview have their own form and confirmation card (2026-12-21)", () => {
