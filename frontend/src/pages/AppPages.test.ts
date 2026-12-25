@@ -89,6 +89,12 @@ describe("practice page", () => {
     expect(setupSource).toContain("Test microphone");
     expect(setupSource).toContain("Keep your internet connected");
     expect(setupSource).toContain("Start coaching with Sara");
+    // Specific-job mode is coaching for one job (2026-12-25), not no-hints.
+    expect(MAIN_MODES[1].text).toContain("coaches you for that exact job");
+    expect(MAIN_MODES[1].text).not.toContain("no hints");
+    expect(setupSource).toContain("Start specific-job coaching with Sara");
+    expect(setupSource).toContain("Specific job you are practising for");
+    expect(setupSource).not.toContain("Start specific-job interview");
     expect(setupSource).toContain("Start real interview with Sara");
     expect(setupSource).toContain('next.set("autostart", "1")');
     // Excluded reference features stay out.

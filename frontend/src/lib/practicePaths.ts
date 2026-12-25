@@ -34,7 +34,8 @@ export interface PracticeGroup {
 
 /**
  * Sara's four main modes (2026-12-22: "Practise for a specific job"
- * added as its own mode, behaving like Real Interview; Friendly Talk
+ * added as its own mode; 2026-12-25 Huzaifa changed it to coaching
+ * for one specific job, like Coaching Mode; Friendly Talk
  * was removed as a separate mode 2026-12-21), shown as cards at the
  * top of the Practice page. Each maps to its own backend
  * mode/prompt: coach, job, real, teach (English Spoken).
@@ -52,9 +53,9 @@ export const MAIN_MODES: PracticePath[] = [
   {
     id: "practise-specific-job",
     title: "Practise for a specific job",
-    text: "Paste one job ad and Sara interviews you for that exact job — no hints, like the real thing.",
+    text: "Paste one job description and Sara coaches you for that exact job — she corrects and appreciates you after every answer.",
     role: "",
-    focus: "Interview for this specific job",
+    focus: "Coaching for this specific job",
     mode: "job",
     minutes: 15,
   },

@@ -332,9 +332,13 @@ export async function buildEndResult(
       mode: "friend",
     };
   }
-  // Real interview mode: an English check of his own answers (template
-  // rules first; Gemini's checked items replace them when it answers).
-  const wantsEnglishCheck = (opts.coachMode === "real" || opts.coachMode === "job") && !opts.cvOnly;
+  // Real interview mode only: an English check of his own answers
+  // (template rules first; Gemini's checked items replace them when it
+  // answers). Practise for a specific job is coaching (2026-12-25), so
+  // its result behaves like Coaching Mode: score, per-answer feedback
+  // with the better line, CV gap and focus suggestion — no strict
+  // English-check-only list.
+  const wantsEnglishCheck = opts.coachMode === "real" && !opts.cvOnly;
   const chosenRole = cleanTargetRole(opts.chosenRole);
   let englishCheck: EnglishCheckResult | undefined = wantsEnglishCheck ? templateEnglishCheck(turns) : undefined;
   const cvSkills = fields?.skills ?? [];
@@ -583,7 +587,13 @@ router.post(
         if (!positionLevel) missing.push("position/level");
         if (!sessionLanguage) missing.push("language");
       }
-      if (coachMode === "real" || coachMode === "job") {
+      if (coachMode === "job") {
+        // Specific-job coaching: the pasted job description is required
+        // (Sara coaches from it + the CV); current title and extra
+        // skills are optional additions to the profile information.
+        if (!jobDescription) missing.push("job description");
+      }
+      if (coachMode === "real") {
         if (!currentJobTitle) missing.push("current job title");
         if (!jobDescription) missing.push("job description");
         if (sessionSkills.length === 0) missing.push("required skills");

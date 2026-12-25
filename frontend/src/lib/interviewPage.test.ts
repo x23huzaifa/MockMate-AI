@@ -50,6 +50,12 @@ describe("sidebar", () => {
     expect(latestTip([sara("Try saying: hello.")], "real")).toBeNull();
     expect(tipPlaceholder("real")).toMatch(/after the interview/i);
   });
+  it("specific-job mode is coaching: live tips show (2026-12-25)", () => {
+    expect(latestTip([sara("Good. Try saying: I built the login page.")], "job")).toBe(
+      "Try saying: I built the login page."
+    );
+    expect(tipPlaceholder("job")).toMatch(/coaching tips for this job/i);
+  });
   it("ticks a CV skill when he talks about it (plural forms too)", () => {
     const got = skillsTalkedAbout(["React", "REST APIs", "C++", "Java"], [you("I made REST API calls in React"), sara("Java?")]);
     expect([...got].sort()).toEqual(["REST APIs", "React"]);

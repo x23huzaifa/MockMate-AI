@@ -44,7 +44,9 @@ export function showsTypeBox(mode: InterviewMode): boolean {
 
 /**
  * "coach" = Sara coaches after each answer in easy words (default);
- * "job"   = "Practise for a specific job": like real, built from one job ad;
+ * "job"   = "Practise for a specific job": coaching like "coach",
+ *           focused on one specific job from its job description + CV
+ *           (2026-12-25);
  * "real"  = real interview, no hints, English check on the results;
  * "teach" = "English Spoken and Communication": a friendly chat that
  *           improves spoken English, with corrections as you talk;
@@ -59,7 +61,7 @@ export const COACH_MODES: Array<{ id: CoachMode; label: string; short: string; h
     id: "job",
     label: "Practise for a specific job",
     short: "Practise for a specific job",
-    hint: "Built from one job ad — no hints during the call, English mistakes listed on the results",
+    hint: "Sara coaches you for one specific job, from its job description and your CV",
   },
   {
     id: "real",

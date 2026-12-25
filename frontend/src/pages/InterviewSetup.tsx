@@ -9,6 +9,11 @@
  * - Coaching form: name + skills from the profile (extra skills can
  *   be added), target job, position/level (required), CV upload or a
  *   saved resume from Your resumes, language (required).
+ * - Practise for a specific job (2026-12-25) is COACHING for one
+ *   specific job: profile information prefilled (extra info/skills
+ *   can be added), the specific job + its pasted job description,
+ *   CV upload or a saved resume, language and level. Sara coaches
+ *   from the job description + CV, correcting/appreciating live.
  * - Real Interview form is stricter: job title, current job title,
  *   target job, position/level, company (optional), "Paste the job
  *   description", required skills, language and an updated CV are
@@ -63,8 +68,8 @@ const MODE_HEADINGS: Record<CoachMode, { label: string; about: string; note: str
   job: {
     label: "Practise for a specific job",
     about:
-      "Sara interviews you for one specific job: paste the job ad and she asks from that job description, your CV and the required skills, plus an English check at the end.",
-    note: "No hints during the interview, like the real thing. Your English mistakes are listed with corrections in the results.",
+      "Coaching for one specific job — Frontend, Backend, Database, Data Science, any job. Paste the job description and Sara coaches you from it and your CV: the questions this job will ask, and how to answer them.",
+    note: "Coaching is on: after every answer Sara corrects you and asks you to say it again, or appreciates you when it is good. She guides and motivates you for this job.",
   },
   real: {
     label: "Real Interview",
@@ -126,8 +131,10 @@ export default function InterviewSetup() {
   const heading = MODE_HEADINGS[mode];
   const cardTitle = (params.get("title") ?? "").slice(0, 80);
   const baseFocus = (params.get("focus") ?? "").slice(0, 120);
-  const isStrict = mode === "real" || mode === "job";
-  const isModeFlow = mode === "coach" || isStrict;
+  const isStrict = mode === "real";
+  const isJob = mode === "job";
+  const hasJobForm = isStrict || isJob;
+  const isModeFlow = mode === "coach" || hasJobForm;
   const isEnglish = mode === "teach";
 
   const [tab, setTab] = useState<Tab>("build");
@@ -226,6 +233,11 @@ export default function InterviewSetup() {
   const coachingSkills = [...profileSkills, ...splitSkills(extraSkills)].filter(
     (s, i, all) => all.findIndex((o) => o.toLowerCase() === s.toLowerCase()) === i
   );
+  // Specific-job coaching: profile skills + extra skills + the skills
+  // this job needs, de-duplicated.
+  const jobSkills = [...coachingSkills, ...splitSkills(requiredSkills)].filter(
+    (s, i, all) => all.findIndex((o) => o.toLowerCase() === s.toLowerCase()) === i
+  );
 
   function pickCv(id: number, filename: string) {
     setCvId(id);
@@ -275,6 +287,11 @@ export default function InterviewSetup() {
     if (mode === "coach") {
       if (!name.trim()) return "Please write your name.";
       if (!targetJob.trim()) return "Please write your target job.";
+    } else if (isJob) {
+      if (!name.trim()) return "Please write your name.";
+      if (!jobTitle.trim()) return "Please write the specific job you are practising for.";
+      if (!targetJob.trim()) return "Please write the target job this coaching is for.";
+      if (!description.trim()) return "Please paste the job description.";
     } else {
       if (!jobTitle.trim()) return "Please write the job title.";
       if (!currentJobTitle.trim()) return "Please write your current job title.";
@@ -288,7 +305,9 @@ export default function InterviewSetup() {
     if (cvId === null) {
       return isStrict
         ? "Please upload your updated CV, or select a saved resume. This interview needs your CV."
-        : "Please upload your CV, or select a saved resume from Your resumes.";
+        : isJob
+          ? "Please upload your CV, or select a saved resume. Sara coaches you from your CV and the job description."
+          : "Please upload your CV, or select a saved resume from Your resumes.";
     }
     return null;
   }
@@ -333,12 +352,12 @@ export default function InterviewSetup() {
 
   async function startModeSession() {
     if (!requirementsMet || cvId === null || !positionLevel || !sessionLanguage) return;
-    if (mode !== "coach" && !isStrict) return;
+    if (mode !== "coach" && !hasJobForm) return;
     setBusy("start");
     setError(null);
     try {
-      // Strict modes: the job also saves under "Built from job ads".
-      if (isStrict) {
+      // Job-description modes: the job also saves under "Built from job ads".
+      if (hasJobForm) {
         await api("/api/v1/job-profiles", {
           method: "POST",
           body: JSON.stringify({
@@ -356,10 +375,10 @@ export default function InterviewSetup() {
         targetJob: targetJob.trim(),
         positionLevel,
         language: sessionLanguage,
-        skills: isStrict ? splitSkills(requiredSkills) : coachingSkills,
+        skills: isStrict ? splitSkills(requiredSkills) : isJob ? jobSkills : coachingSkills,
         currentJobTitle: currentJobTitle.trim(),
         company: company.trim(),
-        jobDescription: isStrict ? description.trim() : "",
+        jobDescription: hasJobForm ? description.trim() : "",
         focus: (baseFocus || `${heading.label} practice`).slice(0, 120),
       };
       try {
@@ -369,7 +388,7 @@ export default function InterviewSetup() {
       }
       const next = new URLSearchParams();
       next.set("mode", mode);
-      next.set("role", (isStrict ? jobTitle : targetJob).trim().slice(0, 80));
+      next.set("role", (hasJobForm ? jobTitle : targetJob).trim().slice(0, 80));
       next.set("cv", String(cvId));
       next.set("autostart", "1");
       navigate(`/live-interview?${next.toString()}`);
@@ -419,19 +438,26 @@ export default function InterviewSetup() {
   }
 
   const agenda =
-    mode === "coach"
+    mode === "job"
       ? [
+          "Sara coaches you for this specific job: she tells you the kind of questions this job description will ask, and how to answer them.",
+          "She asks from the job description and your CV, then you answer in your own words.",
+          "After every answer she corrects you and asks you to say it again, or appreciates you when it is good — and keeps your confidence up.",
+          "Your role: explain yourself, your experience, projects and skills for this job, and retry when Sara asks you to try again.",
+        ]
+      : mode === "coach"
+        ? [
           "Sara explains one topic at a time in easy words, starting with your introduction and two-minute elevator pitch.",
           "She gives an example line from your CV, then you practise it in your own words.",
           "After every answer she tells you what was good, what was weak, and the better line to say.",
-          "Your role: speak or type your practice answers, and retry when Sara asks you to try again.",
-        ]
-      : [
+            "Your role: speak or type your practice answers, and retry when Sara asks you to try again.",
+          ]
+        : [
           "Sara runs the interview like a real interviewer for this job — no hints, no coaching during the session.",
           "Questions come from the job description, your CV and the required skills, with follow-ups on your answers.",
           "Your role: answer as you would in the real interview, in the language you confirmed.",
-          "When you finish, your results, score and English check save to History.",
-        ];
+            "When you finish, your results, score and English check save to History.",
+          ];
 
   return (
     <div className="mm-profile">
@@ -474,7 +500,7 @@ export default function InterviewSetup() {
             ) : (
               <li>
                 Keep your CV ready: Sara asks from your CV
-                {isStrict ? ", the job description and the required skills" : ""}.
+                {hasJobForm ? ", the job description and the skills for this job" : ""}.
               </li>
             )}
             <li>
@@ -657,7 +683,7 @@ export default function InterviewSetup() {
         ) : isModeFlow && step === "confirm" ? (
           <section className="mm-dash-card" aria-label="Confirm before you start">
             <h2>
-              {mode === "coach" ? "Your coaching session" : mode === "job" ? "Your specific-job interview" : "Your real interview"} — confirm
+              {mode === "coach" ? "Your coaching session" : mode === "job" ? "Your specific-job coaching session" : "Your real interview"} — confirm
               before you start
             </h2>
             <div className="mm-confirm-grid">
@@ -669,10 +695,10 @@ export default function InterviewSetup() {
                     <dd>{heading.label}</dd>
                   </div>
                   <div>
-                    <dt>{isStrict ? "Job title" : "Target job"}</dt>
-                    <dd>{isStrict ? jobTitle.trim() : targetJob.trim()}</dd>
+                    <dt>{hasJobForm ? "Job title" : "Target job"}</dt>
+                    <dd>{hasJobForm ? jobTitle.trim() : targetJob.trim()}</dd>
                   </div>
-                  {isStrict && (
+                  {hasJobForm && (
                     <div>
                       <dt>Target job</dt>
                       <dd>{targetJob.trim()}</dd>
@@ -682,13 +708,13 @@ export default function InterviewSetup() {
                     <dt>Position / level</dt>
                     <dd>{positionLevelLabel(positionLevel)}</dd>
                   </div>
-                  {isStrict && currentJobTitle.trim() && (
+                  {hasJobForm && currentJobTitle.trim() && (
                     <div>
                       <dt>Your current job title</dt>
                       <dd>{currentJobTitle.trim()}</dd>
                     </div>
                   )}
-                  {isStrict && company.trim() && (
+                  {hasJobForm && company.trim() && (
                     <div>
                       <dt>Company</dt>
                       <dd>{company.trim()}</dd>
@@ -709,9 +735,14 @@ export default function InterviewSetup() {
                     </dd>
                   </div>
                   <div>
-                    <dt>{isStrict ? "Required skills" : "Skills to practise"}</dt>
+                    <dt>{isStrict ? "Required skills" : isJob ? "Skills for this job" : "Skills to practise"}</dt>
                     <dd>
-                      {(isStrict ? splitSkills(requiredSkills) : coachingSkills).join(
+                      {(isStrict
+                        ? splitSkills(requiredSkills)
+                        : isJob
+                          ? jobSkills
+                          : coachingSkills
+                      ).join(
                         ", "
                       ) || "From your CV and profile"}
                     </dd>
@@ -724,7 +755,9 @@ export default function InterviewSetup() {
                 <p className="mm-confirm-about">
                   {mode === "coach"
                     ? `This coaching session is for the ${targetJob.trim()} job at ${positionLevelLabel(positionLevel)} level. Sara will teach and coach you from your CV — this is practice, not a test.`
-                    : `This ${mode === "job" ? "specific-job" : "real"} interview is for the ${jobTitle.trim()} job at ${positionLevelLabel(positionLevel)} level. Sara will interview you from the job description you pasted, your CV and the required skills.`}
+                    : isJob
+                      ? `This coaching session is for the specific ${jobTitle.trim()} job at ${positionLevelLabel(positionLevel)} level. Sara will coach you from the job description you pasted and your CV — correcting, appreciating and motivating you after every answer.`
+                      : `This real interview is for the ${jobTitle.trim()} job at ${positionLevelLabel(positionLevel)} level. Sara will interview you from the job description you pasted, your CV and the required skills.`}
                 </p>
                 <h3>Your role / agenda</h3>
                 <ul className="mm-confirm-agenda">
@@ -807,7 +840,7 @@ export default function InterviewSetup() {
                       : mode === "coach"
                         ? "Start coaching with Sara"
                         : mode === "job"
-                          ? "Start specific-job interview with Sara"
+                          ? "Start specific-job coaching with Sara"
                           : "Start real interview with Sara"}
                   </button>
                   <button
@@ -862,7 +895,7 @@ export default function InterviewSetup() {
                   <strong>No job interviews yet</strong>
                   <p>
                     {isModeFlow
-                      ? "Jobs you save from the Real Interview form will appear here."
+                      ? "Jobs you save from the specific-job and Real Interview forms will appear here."
                       : "Paste a job ad in the first tab and your built interviews will save here."}
                   </p>
                   <button
@@ -917,7 +950,7 @@ export default function InterviewSetup() {
             ) : (
               <form onSubmit={onModeFormSubmit} noValidate>
                 <div className="mm-jobad-grid">
-                  {mode === "coach" ? (
+                  {(mode === "coach" || isJob) && (
                     <>
                       <div>
                         <label className="mm-label" htmlFor="setup-name">
@@ -932,6 +965,7 @@ export default function InterviewSetup() {
                           onChange={(e) => setName(e.target.value)}
                         />
                       </div>
+                      {mode === "coach" && (
                       <div>
                         <label className="mm-label" htmlFor="setup-target-job">
                           Target job
@@ -945,6 +979,7 @@ export default function InterviewSetup() {
                           onChange={(e) => setTargetJob(e.target.value)}
                         />
                       </div>
+                      )}
                       <div className="mm-jobad-wide">
                         <span className="mm-label">Your skills (from your profile)</span>
                         {profileSkills.length > 0 ? (
@@ -973,11 +1008,12 @@ export default function InterviewSetup() {
                         />
                       </div>
                     </>
-                  ) : (
+                  )}
+                  {hasJobForm && (
                     <>
                       <div>
                         <label className="mm-label" htmlFor="setup-job-title">
-                          Job title
+                          {isJob ? "Specific job you are practising for" : "Job title"}
                         </label>
                         <input
                           id="setup-job-title"
@@ -990,7 +1026,7 @@ export default function InterviewSetup() {
                       </div>
                       <div>
                         <label className="mm-label" htmlFor="setup-current-title">
-                          Current job title
+                          {isJob ? "Current job title (optional, from your profile)" : "Current job title"}
                         </label>
                         <input
                           id="setup-current-title"
@@ -1003,7 +1039,9 @@ export default function InterviewSetup() {
                       </div>
                       <div>
                         <label className="mm-label" htmlFor="setup-target-job">
-                          Target job — what is this interview for?
+                          {isJob
+                            ? "Target job — what is this coaching for?"
+                            : "Target job — what is this interview for?"}
                         </label>
                         <input
                           id="setup-target-job"
@@ -1036,13 +1074,19 @@ export default function InterviewSetup() {
                           className="mm-input"
                           value={description}
                           maxLength={5000}
-                          placeholder="Paste the full job description here. Sara will interview you from this description, your CV and the required skills."
+                          placeholder={
+                            isJob
+                              ? "Paste the full job description here. Sara will coach you from this description and your CV."
+                              : "Paste the full job description here. Sara will interview you from this description, your CV and the required skills."
+                          }
                           onChange={(e) => setDescription(e.target.value)}
                         />
                       </div>
                       <div className="mm-jobad-wide">
                         <label className="mm-label" htmlFor="setup-required-skills">
-                          Required skills (comma separated)
+                          {isJob
+                            ? "Skills this job needs (optional, comma separated)"
+                            : "Required skills (comma separated)"}
                         </label>
                         <input
                           id="setup-required-skills"
@@ -1098,7 +1142,9 @@ export default function InterviewSetup() {
                     <span className="mm-label">
                       {isStrict
                         ? "Your updated CV / resume (required)"
-                        : "Your CV — upload a new one, or pick from Your resumes"}
+                        : isJob
+                          ? "Your CV (required) — upload a new one, or pick from Your resumes"
+                          : "Your CV — upload a new one, or pick from Your resumes"}
                     </span>
                     {readyCvs.length > 0 || builderCvs.length > 0 ? (
                       <ul className="mm-cv-pick-list">

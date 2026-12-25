@@ -333,8 +333,8 @@ const PRACTICE_CARDS = [
   },
   {
     title: "Practise for a specific job",
-    text: "Paste one job ad and Sara interviews you for that exact job — no hints, like the real thing.",
-    url: "/interview-setup?mode=job&title=Practise+for+a+specific+job&focus=Interview+for+this+specific+job",
+    text: "Paste one job description and Sara coaches you for that exact job — she corrects and appreciates you after every answer.",
+    url: "/interview-setup?mode=job&title=Practise+for+a+specific+job&focus=Coaching+for+this+specific+job",
   },
   {
     title: "Real Interview",

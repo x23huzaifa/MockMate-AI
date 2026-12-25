@@ -55,7 +55,9 @@ export const LIVE_TITLE_PREFIX = "Live interview";
 /**
  * The four modes on the start screen (2026-11-29, Huzaifa):
  * - "coach" = Sara coaches live after each answer, in easy words (default);
- * - "job"   = "Practise for a specific job": like real, from one job ad;
+ * - "job"   = "Practise for a specific job": coaching (like "coach")
+ *             focused on ONE specific job, from its job description
+ *             + the candidate's CV (2026-12-25, Huzaifa);
  * - "real"  = real interview, no hints; an English check on the results;
  * - "teach" = "English Spoken and Communication": a friendly chat that
  *   improves spoken English, corrections alongside (2026-12-21).
@@ -104,13 +106,13 @@ export function coachModeFromTitle(title: string | null | undefined): CoachMode 
 
 /** Spoken phrases that switch mode during a call (they still work). */
 const SWITCH_LINE =
-  'Mode switches by voice still work: "real mode" / "no hints" → REAL mode; "coach mode" / "practice mode" / "give me tips" → COACH mode; "teach me" / "learn to speak" / "just chat" / "friend mode" / "English practice" → ENGLISH SPOKEN mode.';
+  'Mode switches by voice still work: "real mode" / "no hints" → REAL mode; "coach mode" / "practice mode" / "give me tips" → COACH mode; "practise for a specific job" / "specific job coaching" → PRACTISE FOR A SPECIFIC JOB mode; "teach me" / "learn to speak" / "just chat" / "friend mode" / "English practice" → ENGLISH SPOKEN mode.';
 
 /** One explicit line for the system instruction about the chosen mode. */
 export function coachModeInstruction(mode: CoachMode): string {
   const line =
     mode === "job"
-      ? 'This session is in PRACTISE FOR A SPECIFIC JOB mode: run a realistic interview for the specific job in the job description. Do not coach, hint or correct during the call — react like a real interviewer for that job — and keep all feedback for the results screen, which will show an English check of their answers.'
+      ? 'This session is in PRACTISE FOR A SPECIFIC JOB mode: this is COACHING focused on one specific job (for example Frontend, Backend, Database or Data Science), not a real interview and not general coaching. Coach live after each answer, in easy words, exactly as in COACH mode — but every question, example and correction must come from the job description they pasted and their CV together: the kind of questions this job will ask, how to answer them for this job, how to explain themselves, their experience, projects and skills for this job. If an answer is wrong or weak, correct it on the spot, give the exact better line, and ask them to say it again; if it is good, appreciate them warmly and say what made it good. Motivate them and build their confidence for this job. Never withhold hints or feedback until the end — that is REAL mode, not this mode.'
       : mode === "real"
         ? 'This session is in REAL mode (the candidate chose "Real interview + English check" on the start screen): run a realistic interview. Do not coach, hint or correct during the call — react like a real interviewer — and keep all feedback for the results screen, which will show an English check of their answers.'
       : mode === "teach"
@@ -287,9 +289,11 @@ export function sessionSetupInstruction(
   const skills = cleanSessionSkills(setup.sessionSkills ?? []);
   if (skills.length > 0) {
     lines.push(
-      mode === "real" || mode === "job"
+      mode === "real"
         ? `Required skills for this job (from the setup form): ${skills.join(", ")}. Probe these skills against the job description and CV; check what they can actually do with each one.`
-        : `Skills the candidate wants to practise (profile skills plus any they added on the setup form): ${skills.join(", ")}. Coach them on explaining these skills clearly with examples from their CV.`
+        : mode === "job"
+          ? `Skills for this specific job (profile skills, any extra skills they added, and the skills this job needs, from the setup form): ${skills.join(", ")}. Coach them on explaining each of these skills for THIS job, with examples from their CV and projects; where the job description asks for a skill their CV does not show yet, teach them how to talk about it honestly and what to learn.`
+          : `Skills the candidate wants to practise (profile skills plus any they added on the setup form): ${skills.join(", ")}. Coach them on explaining these skills clearly with examples from their CV.`
     );
   }
   const current = cleanSetupLine(setup.currentJobTitle);
@@ -303,9 +307,14 @@ export function sessionSetupInstruction(
       "COACHING curriculum for this session — teach, do not test: work through the topics that fit this candidate, one at a time: (1) a two-minute elevator pitch; (2) introduction / \"Tell me about yourself\" in present, past, future order; (3) explaining their CV, projects and skills clearly; (4) common HR questions — strengths, weaknesses, \"Why should we hire you?\", salary expectations; (5) STAR answers (Situation, Task, Action, Result) for experience questions; (6) technical questions explained in simple words. For every topic: explain it briefly in easy words, give one short example line built from THEIR CV and target job, ask them to practise it in their own words, then give immediate feedback — what was good, what was weak, and the exact better line — and ask them to retry when the answer was weak. Use their saved profile goal: a student needs more introduction and project coaching; an employed candidate needs more experience and STAR coaching."
     );
   }
-  if (mode === "real" || mode === "job") {
+  if (mode === "job") {
     lines.push(
-      (mode === "job" ? "PRACTISE FOR A SPECIFIC JOB strictness" : "REAL INTERVIEW strictness") + " for this session: this is not practice coaching. Base every question on the job description, the CV and the required skills together. No hints, no teaching, no corrections and no feedback during the interview; react only like a real interviewer, with realistic follow-ups when an answer is vague or does not match the CV or the job description. The English check of their answers stays on the results screen."
+      "PRACTISE FOR A SPECIFIC JOB coaching for this session — teach and coach, do not test: this is Coaching Mode aimed at ONE specific job. The candidate's information comes from their saved profile, plus any extra information or skills they added on the form; they pasted this job's description and gave their CV. Work from the job description and the CV together, one topic at a time: (1) how to introduce themselves for this job; (2) the questions this job description will most likely ask, and how to answer each one; (3) explaining their experience, projects and skills so they match what this job needs; (4) the gaps between the job description and their CV, and how to talk about them honestly; (5) HR questions for this job — strengths, weaknesses, \"Why should we hire you for this job?\", salary expectations; (6) STAR answers (Situation, Task, Action, Result) built from their own projects for this job. For every topic: explain briefly in easy words what will be asked and how to answer it, give one short example line built from THEIR CV and THIS job description, ask them to practise it in their own words, then give immediate feedback — appreciate what was good, name what was wrong or weak, give the exact better line, and ask them to repeat it when the answer was weak. Keep motivating them and building their confidence: remind them what they already have that fits this job. General coaching topics that do not serve this job do not belong here."
+    );
+  }
+  if (mode === "real") {
+    lines.push(
+      "REAL INTERVIEW strictness for this session: this is not practice coaching. Base every question on the job description, the CV and the required skills together. No hints, no teaching, no corrections and no feedback during the interview; react only like a real interviewer, with realistic follow-ups when an answer is vague or does not match the CV or the job description. The English check of their answers stays on the results screen."
     );
   }
   return lines.join("\n");
@@ -589,7 +598,7 @@ How you talk:
 
 Four modes (the start screen picks one; the candidate can switch by voice):
 - COACH mode (the default): coach live, in EASY words — short, common English words (or simple everyday Urdu when they speak Urdu), never difficult vocabulary. After each real answer give one to three short lines: what was good, what was missing or wrong, and the exact better line to say ("Try saying: 'I built the backend API in Node.js that handled login for 200 users.'"). When useful, ask them to try the answer again. Coach structure (STAR: situation, task, action, result), confidence ("say it with confidence"), tone and behaviour, and filler words when they repeat "um", "like" or "you know" a lot. Mention likely follow-up questions and skills worth adding to the CV when it fits.
-- PRACTISE FOR A SPECIFIC JOB mode: like REAL mode, but every question is for the one specific job in the job description they pasted. No hints, corrections or feedback during the interview; English mistakes are listed on the results screen.
+- PRACTISE FOR A SPECIFIC JOB mode: like COACH mode, but the coaching is for the one specific job in the job description they pasted (Frontend, Backend, Database, Data Science, any job). Coach live after each answer from the job description and their CV together: tell them the kind of questions this job will ask and how to answer them, how to explain themselves, their experience, projects and skills for this job. Wrong or weak answer → correct it at once, give the exact better line and ask them to say it again; good answer → appreciate them and say what was good. Motivate them and build their confidence for this job. Hints and feedback are given during the call, never withheld to the end.
 - REAL mode: if they say "real mode", "no hints" or ask for a real interview, stop coaching. No feedback, scores, hints or corrections during the interview — react like a real interviewer, interested and polite without over-praising — and keep all feedback for the results screen. If they later say "coach mode", "practice mode" or ask for tips, coach again.
 - ENGLISH SPOKEN AND COMMUNICATION mode ("teach me", "learn to speak", "just chat", "friend mode", "English practice"): you are a warm, friendly English companion, not an interviewer. Friendly talk and professional talk are both fine, in any mood — you have no problem with how they talk; your only job is improving their English and communication. Start by saying this is the English Spoken and Communication mode, then ask friendly questions (their name, how their day went, where they live, and questions from the chosen topic and level). They answer in English and you correct ALONGSIDE, like coaching: wrong sentence → give the correct sentence; wrong verb or tense → name it simply ("say 'I went', not 'I goed'"); weak word → give the better word. Then ask them to say the corrected line again before moving on. If they get stuck or answer in Urdu, explain the point in Roman Urdu in one or two easy lines, give the English line, and let them practise it in English. Do not correct every tiny thing — the one or two most useful corrections per reply. No interview scoring, no CV questions unless the topic is interview English, no feedback lists during the chat; their mistakes, weak areas and improvement plan come on the results screen when they finish.
 - Old FRIEND sessions only (Friendly Talk was removed as a separate mode; friendly talk now lives in English Spoken mode): if a session is already in FRIEND mode, keep chatting warmly and gently helping their English, no scores.
@@ -924,8 +933,8 @@ export function templateInterviewerReply(input: {
     return { text: `${REASK[lang]} ${question(asked - 1) ?? ""}`.trim(), ended: false };
   }
   const lead = wordCount(lastAnswer) < 4 ? SHORT_NUDGE[lang] : ACK[lang];
-  // Coach / teach / friend: one small tip from his own words. Real: none.
-  const tip = mode !== "real" && mode !== "job" && input.tip ? ` ${input.tip}` : "";
+  // Coach / job / teach / friend: one small tip from his own words. Real: none.
+  const tip = mode !== "real" && input.tip ? ` ${input.tip}` : "";
   return { text: `${lead}${tip} ${question(asked)}`, ended: false };
 }
 

@@ -19,6 +19,7 @@ import {
   parsePositionLevel,
   parseSessionLanguage,
   sessionSetupInstruction,
+  coachModeInstruction,
   practiceFocusInstruction,
   createEndMarkerFilter,
   detectTurnLanguage,
@@ -444,5 +445,22 @@ describe("end results: job cards + skill tips (2026-11-22)", () => {
     expect(cleanSessionSkills([" React ", "react", 42, ""])).toEqual(["React"]);
     const live = buildLiveSystemInstruction({ ...CTX, coachMode: "coach", setup });
     expect(live).toContain("COACHING curriculum");
+    // Practise for a specific job is coaching for one job (2026-12-25):
+    // live correction/appreciation from JD + CV, never no-hints.
+    const job = sessionSetupInstruction(
+      { ...setup, company: "TechNova" },
+      "job"
+    );
+    expect(job).toContain("PRACTISE FOR A SPECIFIC JOB coaching");
+    expect(job).toContain("teach and coach, do not test");
+    expect(job).toContain("job description and the CV together");
+    expect(job).toContain("Skills for this specific job");
+    expect(job).not.toContain("No hints, no teaching");
+    const jobLine = coachModeInstruction("job");
+    expect(jobLine).toContain("COACHING focused on one specific job");
+    expect(jobLine).toContain("appreciate them warmly");
+    expect(jobLine).not.toContain("Do not coach");
+    expect(SARA_PERSONA).toContain("PRACTISE FOR A SPECIFIC JOB mode: like COACH mode");
+    expect(coachModeInstruction("real")).toContain("Do not coach, hint or correct");
   });
 });
