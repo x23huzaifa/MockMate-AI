@@ -11,10 +11,18 @@ import profileSource from "./Profile.tsx?raw";
 
 describe("dashboard home design", () => {
   it("logged-in menu has only Home, Practice, History and Resume", () => {
-    expect(headerSource).toContain(">Home<");
-    expect(headerSource).toContain("Practice");
-    expect(headerSource).toContain("History");
-    expect(headerSource).toContain("Resume");
+    const appNav = headerSource.match(
+      /<nav className="mm-app-nav"[\s\S]*?<\/nav>/
+    )?.[0];
+    expect(appNav).toBeTruthy();
+    const labels = [...appNav!.matchAll(/>\s*(Home|Practice|History|Resume)\s*</g)].map(
+      (match) => match[1]
+    );
+    expect(labels).toEqual(["Home", "Practice", "History", "Resume"]);
+    expect(appNav).toContain('to="/dashboard"');
+    expect(appNav).toContain('to="/practice"');
+    expect(appNav).toContain('to="/history"');
+    expect(appNav).toContain('to="/resume"');
     expect(headerSource).not.toContain("minutes left");
     expect(headerSource).not.toContain("Cover letters");
     expect(headerSource).not.toContain("Trivia");

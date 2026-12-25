@@ -131,7 +131,10 @@ describe("returning user CV reuse", () => {
     expect(pickLatestReadyCv(list, 99)?.originalFilename).toBe("new.pdf");
     expect(
       pickLatestReadyCv(
-        [{ id: 1, status: "failed", originalFilename: "bad.pdf", createdAt: null }, ...list],
+        [
+          { id: 1, status: "failed", originalFilename: "default.pdf", createdAt: null },
+          { id: 2, status: "ready", originalFilename: "new.pdf", createdAt: "2026-11-21T17:00:00Z" },
+        ],
         1
       )?.originalFilename
     ).toBe("new.pdf");
