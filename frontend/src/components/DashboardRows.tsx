@@ -25,6 +25,20 @@ export interface ProfileInterview {
   score: number | null;
   status: "completed" | "in-progress";
   answerCount: number | null;
+  /** Saved setup form for one-tap restart; null on older sessions. */
+  restart?: {
+    mode: string;
+    role: string;
+    targetJob: string | null;
+    positionLevel: string | null;
+    sessionLanguage: string | null;
+    skills: string[];
+    currentJobTitle: string | null;
+    company: string | null;
+    jobDescription: string | null;
+    practiceFocus: string | null;
+    cvId: number | null;
+  } | null;
 }
 
 export interface UploadedCv {

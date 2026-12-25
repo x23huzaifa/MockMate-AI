@@ -289,6 +289,21 @@ export interface ProfileInterview {
   score: number | null;
   status: "completed" | "in-progress";
   answerCount: number | null;
+  /** Saved setup form (migration 0024) for one-tap restart from the
+   *  Practice page; null when the session saved no setup form. */
+  restart: {
+    mode: string;
+    role: string;
+    targetJob: string | null;
+    positionLevel: string | null;
+    sessionLanguage: string | null;
+    skills: string[];
+    currentJobTitle: string | null;
+    company: string | null;
+    jobDescription: string | null;
+    practiceFocus: string | null;
+    cvId: number | null;
+  } | null;
 }
 
 async function loadDashboard(userId: number) {
@@ -358,6 +373,21 @@ async function loadDashboard(userId: number) {
       score: summary?.readiness ?? null,
       status: result ? "completed" : "in-progress",
       answerCount: summary?.answerCount ?? null,
+      restart: s.sessionMode
+        ? {
+            mode: s.sessionMode,
+            role: result?.targetRole || targetRoleFromTitle(s.title) || "",
+            targetJob: s.targetJob ?? null,
+            positionLevel: s.positionLevel ?? null,
+            sessionLanguage: s.sessionLanguage ?? null,
+            skills: Array.isArray(s.sessionSkills) ? s.sessionSkills : [],
+            currentJobTitle: s.currentJobTitle ?? null,
+            company: s.company ?? null,
+            jobDescription: s.jobDescription ?? null,
+            practiceFocus: s.practiceFocus ?? null,
+            cvId: s.cvId ?? null,
+          }
+        : null,
     });
   }
 
@@ -406,6 +436,7 @@ async function loadDashboard(userId: number) {
           : null,
         status: s.status === "completed" ? "completed" : "in-progress",
         answerCount: answers.filter((a) => a.sessionId === s.id).length || null,
+        restart: null,
       });
     }
   }

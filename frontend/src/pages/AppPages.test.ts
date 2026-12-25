@@ -54,7 +54,7 @@ describe("practice page", () => {
     expect(PRACTICE_GROUPS.map((g) => g.title)).toEqual([
       "MockMate practice types",
       "Job role practice",
-      "Extra practice",
+      "Extra drills",
     ]);
     // Not the reference site's path names.
     expect(titles.join(" ")).not.toContain("two-minute pitch");
@@ -72,6 +72,24 @@ describe("practice page", () => {
     }
     // Setup page then starts the live interview.
     expect(setupSource).toContain("/live-interview?");
+    // Job role practice (2026-12-25): role skills auto-fill the form,
+    // user chooses coaching vs real interview on the setup page.
+    const frontend = PRACTICE_GROUPS[1].paths[0];
+    expect(frontend.skills).toContain("React");
+    expect(practicePathUrl(frontend)).toContain("rolePractice=1");
+    expect(practicePathUrl(frontend)).toContain("skills=");
+    expect(setupSource).toContain("How do you want to practise this job role?");
+    expect(setupSource).toContain("Coaching for this job");
+    // Extra drills are all Coaching Mode.
+    expect(PRACTICE_GROUPS[2].paths.every((p) => p.mode === "coach")).toBe(true);
+    expect(PRACTICE_GROUPS[2].paths.map((p) => p.title)).toContain("Project Explain Practice");
+    expect(PRACTICE_GROUPS[2].paths.map((p) => p.title)).toContain("Skills Questions Practice");
+    // Recent sessions on Practice, only when real sessions exist,
+    // restarting without filling the form again.
+    expect(practiceSource).toContain("Recent sessions");
+    expect(practiceSource).toContain("recentSessions.length > 0");
+    expect(practiceSource).toContain("Start again");
+    expect(setupSource).toContain("mm-restart-setup");
   });
 
   it("coaching + real interview have their own form and confirmation card (2026-12-21)", () => {

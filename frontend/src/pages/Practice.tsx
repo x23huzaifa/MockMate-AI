@@ -12,11 +12,12 @@
  * the user's real interview history — never invented.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { MAIN_MODES, PRACTICE_GROUPS, practicePathUrl } from "../lib/practicePaths";
 import type { PracticePath } from "../lib/practicePaths";
-import type { ProfileInterview } from "../components/DashboardRows";
+import { fmtDate, type ProfileInterview } from "../components/DashboardRows";
+import { coachModeLabel } from "../lib/interviewExtras";
 import "./Profile.css";
 import "./AppPages.css";
 
@@ -25,6 +26,7 @@ interface PracticeData {
 }
 
 export default function Practice() {
+  const navigate = useNavigate();
   const [data, setData] = useState<PracticeData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +49,30 @@ export default function Practice() {
       (i) => i.role.trim().toLowerCase() === role.trim().toLowerCase()
     ).length;
   }
+
+  /**
+   * One-tap restart of a recent session: the saved setup form goes to
+   * the setup page through sessionStorage, so the user lands on the
+   * confirmation card without filling the form again. Older sessions
+   * without a saved setup open the form prefilled with mode + role.
+   */
+  function restartSession(interview: ProfileInterview) {
+    const r = interview.restart;
+    const mode = r?.mode || interview.coachMode || "coach";
+    try {
+      window.sessionStorage.setItem(
+        "mm-restart-setup",
+        JSON.stringify({ ...(r ?? {}), mode, role: r?.role || interview.role })
+      );
+    } catch {
+      /* storage blocked: setup page opens with mode + role only */
+    }
+    const params = new URLSearchParams({ mode, restart: "1", title: interview.role });
+    if (interview.role) params.set("role", interview.role);
+    navigate(`/interview-setup?${params.toString()}`);
+  }
+
+  const recentSessions = (data?.interviews ?? []).slice(0, 4);
 
   function renderCard(path: PracticePath, eyebrow: string) {
     const done = sessionsFor(path.role);
@@ -72,8 +98,7 @@ export default function Practice() {
         <div className="mm-page-head">
           <h1>Practise</h1>
           <p>
-            Pick one of Sara's four modes, or a practice type below. You will see the session
-            details and can add a job ad before the interview starts.
+            Pick one of Sara's four modes, start a recent session again, or choose a job role or extra drill below.
           </p>
         </div>
 
@@ -92,6 +117,41 @@ export default function Practice() {
             {MAIN_MODES.map((path) => renderCard(path, "Main mode"))}
           </div>
         </section>
+
+        {recentSessions.length > 0 && (
+          <section aria-label="Recent sessions">
+            <div className="mm-page-section-head">
+              <h2>Recent sessions</h2>
+              <p>
+                Your recent practice, from your real history. Start the same practice again
+                without filling the form again.
+              </p>
+            </div>
+            <div className="mm-dash-practice-grid">
+              {recentSessions.map((interview) => (
+                <article className="mm-dash-practice-card" key={interview.key}>
+                  <span className="mm-dash-card-eyebrow">
+                    {coachModeLabel(interview.restart?.mode || interview.coachMode) ||
+                      "Practice session"}
+                  </span>
+                  <h3>{interview.role}</h3>
+                  <p>
+                    {fmtDate(interview.date)} ·{" "}
+                    {interview.status === "completed" ? "Completed" : "Unfinished"}
+                    {interview.score !== null ? ` · Score ${interview.score}%` : ""}
+                  </p>
+                  <button
+                    type="button"
+                    className="mm-dash-open-btn"
+                    onClick={() => restartSession(interview)}
+                  >
+                    Start again
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {PRACTICE_GROUPS.map((group) => (
           <section key={group.id} aria-label={group.title}>

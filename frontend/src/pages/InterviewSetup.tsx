@@ -131,10 +131,16 @@ function splitSkills(text: string): string[] {
 export default function InterviewSetup() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const mode = parseCoachMode(params.get("mode"));
+  const [mode, setMode] = useState<CoachMode>(() => parseCoachMode(params.get("mode")));
+  // Job role practice (2026-12-25): opened from a role card; the form
+  // auto-fills from the role and the user only chooses coaching vs
+  // real interview and whether to upload a CV.
+  const isRolePractice = params.get("rolePractice") === "1";
+  const roleSkills = (params.get("skills") ?? "").slice(0, 300);
+  const isRestart = params.get("restart") === "1";
   const heading = MODE_HEADINGS[mode];
   const cardTitle = (params.get("title") ?? "").slice(0, 80);
-  const baseFocus = (params.get("focus") ?? "").slice(0, 120);
+  const [baseFocus, setBaseFocus] = useState((params.get("focus") ?? "").slice(0, 120));
   const isStrict = mode === "real";
   const isJob = mode === "job";
   const hasJobForm = isStrict || isJob;
@@ -148,7 +154,11 @@ export default function InterviewSetup() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const [company, setCompany] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(() =>
+    isRolePractice
+      ? `${(params.get("role") ?? "This job").slice(0, 120)} role practice. Skills for this role: ${roleSkills}. Sara should ask this role's interview questions from the candidate's CV and these skills.`
+      : ""
+  );
 
   // Coaching / Real Interview form.
   const [name, setName] = useState("");
@@ -159,7 +169,7 @@ export default function InterviewSetup() {
   const [currentJobTitle, setCurrentJobTitle] = useState("");
   const [positionLevel, setPositionLevel] = useState<PositionLevel | "">("");
   const [sessionLanguage, setSessionLanguage] = useState<SessionLanguage | "">("");
-  const [requiredSkills, setRequiredSkills] = useState("");
+  const [requiredSkills, setRequiredSkills] = useState(isRolePractice ? roleSkills : "");
   const [cvId, setCvId] = useState<number | null>(null);
   const [cvName, setCvName] = useState("");
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -186,6 +196,70 @@ export default function InterviewSetup() {
         setName((prev) => prev || p.name || "");
         setProfileSkills(Array.isArray(p.skills) ? p.skills : []);
         setCurrentJobTitle((prev) => prev || p.currentJobTitle || "");
+        if (isRolePractice) {
+          // Auto-filled role form: level + language default from the
+          // profile (still changeable), CV preselected below.
+          setPositionLevel((prev) =>
+            prev ||
+            (POSITION_LEVELS.some((l) => l.id === p.experienceLevel)
+              ? (p.experienceLevel as PositionLevel)
+              : "junior")
+          );
+          setSessionLanguage((prev) =>
+            prev ||
+            (SESSION_LANGUAGES.some((l) => l.id === p.mentorLanguage)
+              ? (p.mentorLanguage as SessionLanguage)
+              : "mix")
+          );
+          setTargetJob((prev) => prev || p.targetRole || "");
+        }
+        if (isRestart) {
+          // Recent-session restart: refill the saved setup form and go
+          // straight to confirmation — no form to fill again. Anything
+          // the old session did not save stays for the form step.
+          try {
+            const raw = window.sessionStorage.getItem("mm-restart-setup");
+            const r = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+            if (r) {
+              if (typeof r.targetJob === "string" && r.targetJob) setTargetJob(r.targetJob);
+              if (typeof r.role === "string" && r.role) setJobTitle(r.role);
+              if (typeof r.currentJobTitle === "string") setCurrentJobTitle(r.currentJobTitle);
+              if (typeof r.company === "string") setCompany(r.company);
+              if (typeof r.jobDescription === "string") setDescription(r.jobDescription);
+              if (Array.isArray(r.skills)) setRequiredSkills(r.skills.join(", "));
+              if (POSITION_LEVELS.some((l) => l.id === r.positionLevel))
+                setPositionLevel(r.positionLevel as PositionLevel);
+              if (SESSION_LANGUAGES.some((l) => l.id === r.sessionLanguage))
+                setSessionLanguage(r.sessionLanguage as SessionLanguage);
+              if (typeof r.cvId === "number") {
+                const saved = (loaded.uploadedCvs ?? []).find(
+                  (c) => c.id === r.cvId && c.status === "ready"
+                );
+                if (saved) {
+                  setCvId(saved.id);
+                  setCvName(saved.filename);
+                }
+              }
+              if (typeof r.practiceFocus === "string" && r.practiceFocus)
+                setBaseFocus(r.practiceFocus.slice(0, 120));
+              if (r.mode === "teach" && typeof r.targetJob === "string")
+                setEnglishTopic(r.targetJob as EnglishTopic);
+              const complete =
+                typeof r.positionLevel === "string" &&
+                typeof r.sessionLanguage === "string" &&
+                typeof r.cvId === "number" &&
+                (r.mode === "coach" ||
+                  (typeof r.jobDescription === "string" && r.jobDescription.trim() !== ""));
+              if (complete && r.mode !== "teach") setStep("confirm");
+              else if (r.mode !== "teach")
+                setNotice(
+                  "This older session did not save the full form, so check the details below once — next time it will restart in one tap."
+                );
+            }
+          } catch {
+            /* broken storage: normal form */
+          }
+        }
         // Preselect the default ready CV, else the newest ready one.
         const ready = (loaded.uploadedCvs ?? []).filter((c) => c.status === "ready");
         const chosen =
@@ -271,7 +345,8 @@ export default function InterviewSetup() {
       if (!description.trim()) return "Please paste the job description.";
     } else {
       if (!jobTitle.trim()) return "Please write the job title.";
-      if (!currentJobTitle.trim()) return "Please write your current job title.";
+      if (!currentJobTitle.trim() && !isRolePractice)
+        return "Please write your current job title.";
       if (!targetJob.trim()) return "Please write the target job this interview is for.";
       if (!description.trim()) return "Please paste the job description.";
       if (splitSkills(requiredSkills).length === 0)
@@ -817,7 +892,48 @@ export default function InterviewSetup() {
         ) : (
           <div className="mm-setup-layout">
           <section className="mm-dash-card mm-setup-form" aria-label="Interview details">
-            <h2>{`${heading.label} form`}</h2>
+            <h2>{isRolePractice ? `${cardTitle || jobTitle} practice` : `${heading.label} form`}</h2>
+            {isRolePractice && (
+              <fieldset className="mm-jobad-wide">
+                <legend className="mm-label">
+                  How do you want to practise this job role?
+                </legend>
+                <label className="mm-cv-pick">
+                  <input
+                    type="radio"
+                    name="role-practice-mode"
+                    checked={mode === "job"}
+                    onChange={() => setMode("job")}
+                  />
+                  <span>
+                    <strong>Coaching for this job</strong>
+                    <small>
+                      Like Practise for a specific job — Sara corrects and appreciates you
+                      after every answer and guides you.
+                    </small>
+                  </span>
+                </label>
+                <label className="mm-cv-pick">
+                  <input
+                    type="radio"
+                    name="role-practice-mode"
+                    checked={mode === "real"}
+                    onChange={() => setMode("real")}
+                  />
+                  <span>
+                    <strong>Real Interview</strong>
+                    <small>
+                      No hints during the interview. Feedback, score and English corrections
+                      come in the results.
+                    </small>
+                  </span>
+                </label>
+                <p className="mm-jobad-note">
+                  The form below is already filled from this job role and your profile — check
+                  it, choose your CV or upload a new one, and continue.
+                </p>
+              </fieldset>
+            )}
               <form onSubmit={onModeFormSubmit} noValidate>
                 <div className="mm-jobad-grid">
                   {(mode === "coach" || isJob) && (

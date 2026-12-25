@@ -22,6 +22,8 @@ export interface PracticePath {
   focus: string;
   mode: CoachMode;
   minutes: number;
+  /** Job role practice only: role skills auto-filled into the form. */
+  skills?: string[];
 }
 
 export interface PracticeGroup {
@@ -116,8 +118,9 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "HTML, CSS, JavaScript and React questions, plus your projects explained clearly.",
         role: "Frontend Developer",
         focus: "Frontend Developer technical interview",
-        mode: "coach",
+        mode: "job",
         minutes: 15,
+        skills: ["HTML","CSS","JavaScript","React","Responsive design","Git"],
       },
       {
         id: "backend-developer",
@@ -125,8 +128,9 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "APIs, databases and server logic, with follow-ups on how you built things.",
         role: "Backend Developer",
         focus: "Backend Developer technical interview",
-        mode: "coach",
+        mode: "job",
         minutes: 15,
+        skills: ["Node.js","REST APIs","Databases","Authentication","Git"],
       },
       {
         id: "full-stack-developer",
@@ -134,8 +138,9 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "Frontend and backend together: how your whole application fits and scales.",
         role: "Full-stack Developer",
         focus: "Full-stack Developer technical interview",
-        mode: "real",
+        mode: "job",
         minutes: 15,
+        skills: ["HTML","CSS","JavaScript","React","Node.js","REST APIs","Databases","Git"],
       },
       {
         id: "data-analyst",
@@ -143,8 +148,9 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "SQL, Excel and explaining numbers to people who are not technical.",
         role: "Data Analyst",
         focus: "Data Analyst interview",
-        mode: "coach",
+        mode: "job",
         minutes: 10,
+        skills: ["SQL","Excel","Data cleaning","Charts and reports","Statistics basics"],
       },
       {
         id: "customer-support",
@@ -152,8 +158,9 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "Difficult customers, patience and clear spoken English under pressure.",
         role: "Customer Support Representative",
         focus: "Customer Support interview",
-        mode: "coach",
+        mode: "job",
         minutes: 10,
+        skills: ["Communication","Patience","Problem solving","Spoken English","Customer handling"],
       },
       {
         id: "teacher",
@@ -161,15 +168,16 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "Classroom situations, subject knowledge and speaking with confidence.",
         role: "Teacher",
         focus: "Teacher interview",
-        mode: "coach",
+        mode: "job",
         minutes: 10,
+        skills: ["Subject knowledge","Classroom management","Communication","Lesson planning","Patience"],
       },
     ],
   },
   {
     id: "extra",
-    title: "Extra practice",
-    text: "Small focused practices for specific parts of the interview.",
+    title: "Extra drills",
+    text: "Small focused drills for specific parts of the interview — all in Coaching Mode, Sara corrects and appreciates you after every answer.",
     paths: [
       {
         id: "project-explain",
@@ -186,7 +194,7 @@ export const PRACTICE_GROUPS: PracticeGroup[] = [
         text: "Sara checks the skills written on your CV one by one, so nothing surprises you.",
         role: "Skills interview",
         focus: "Questions on the skills written on my CV",
-        mode: "real",
+        mode: "coach",
         minutes: 10,
       },
       {
@@ -227,5 +235,11 @@ export function practicePathUrl(path: PracticePath): string {
   params.set("title", path.title);
   if (path.role) params.set("role", path.role);
   params.set("focus", path.focus);
+  if (path.skills?.length) {
+    // Job role practice: form auto-fills from the role; the user only
+    // chooses coaching vs real interview and whether to upload a CV.
+    params.set("rolePractice", "1");
+    params.set("skills", path.skills.join(", "));
+  }
   return `/interview-setup?${params.toString()}`;
 }
